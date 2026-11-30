@@ -1,23 +1,35 @@
 # src/driftstream/data/loaders.py
 """Readers for processed datasets.
 
-Phase 2 provides the table-level reader used by validation and the EDA
-notebooks. The time-ordered ``Flow`` iterator used by the simulator is
-added in Phase 3 (ROADMAP T3.8).
+``load_frame`` is the table-level reader used by validation and the EDA
+notebooks; ``load_stream`` turns a processed dataset into the warm-up
+slice plus a lazy, time-ordered ``Flow`` iterator for the simulator.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
+from numpy.typing import NDArray
 
 from driftstream.core.errors import SchemaError
+from driftstream.core.types import Features, Flow
 
-__all__ = ["FLOWS_DIR", "load_frame", "partition_files"]
+__all__ = [
+    "FLOWS_DIR",
+    "StreamData",
+    "iter_flows",
+    "load_frame",
+    "load_stream",
+    "partition_files",
+]
 
 FLOWS_DIR = "flows.parquet"
 
@@ -59,3 +71,122 @@ def load_frame(
     ]
     frame: pd.DataFrame = pa.concat_tables(tables).to_pandas()
     return frame
+
+
+# --------------------------------------------------------------------------
+# Streams for the simulator (Phase 3)
+# --------------------------------------------------------------------------
+@dataclass
+class StreamData:
+    """Everything the engine needs from a dataset.
+
+    Attributes:
+        name: Dataset name.
+        warm_x: Warm-up feature dicts (fully labelled, offline).
+        warm_y: Warm-up labels.
+        flows: Time-ordered iterator of streaming-phase flows.
+        numeric: Numeric feature names.
+        categorical: Categorical feature names.
+        onsets: Known drift onsets ``(name, t0)`` in the streaming phase.
+        meta: Dataset facts (rate, true error jump, ...).
+    """
+
+    name: str
+    warm_x: list[Features]
+    warm_y: list[int]
+    flows: Iterator[Flow]
+    numeric: tuple[str, ...]
+    categorical: tuple[str, ...] = ()
+    onsets: list[tuple[str, float]] = field(default_factory=list)
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+def _records(frame: pd.DataFrame, cols: Sequence[str]) -> list[Features]:
+    sub = frame[list(cols)]
+    num = [c for c in cols if c.startswith("f_")]
+    if num:
+        sub = sub.astype({c: "float64" for c in num})
+    recs: list[Features] = sub.to_dict("records")  # type: ignore[assignment]
+    return recs
+
+
+def iter_flows(
+    frame: pd.DataFrame, cols: Sequence[str], chunk: int = 50_000
+) -> Iterator[Flow]:
+    """Yield ``Flow`` objects lazily, ``chunk`` rows at a time.
+
+    Args:
+        frame: Processed rows in time order.
+        cols: Feature columns to put in ``Flow.x``.
+        chunk: Rows converted to dicts at once (bounds memory).
+    """
+    ids = frame["flow_id"].to_numpy()
+    times = frame["event_time"].to_numpy()
+    ys = frame["y"].to_numpy()
+    fams = frame["family"].to_numpy()
+    for start in range(0, len(frame), chunk):
+        stop = min(start + chunk, len(frame))
+        xs = _records(frame.iloc[start:stop], cols)
+        for j, x in enumerate(xs):
+            i = start + j
+            yield Flow(
+                int(ids[i]), float(times[i]), x, int(ys[i]), str(fams[i])
+            )
+
+
+def load_stream(
+    dataset_dir: Path,
+    *,
+    name: str,
+    warmup_mask_fn: Callable[[NDArray[np.float64]], NDArray[np.bool_]],
+    numeric: Sequence[str],
+    categorical: Sequence[str] = (),
+    keep: Callable[[NDArray[np.int64]], NDArray[np.bool_]] | None = None,
+    onsets: Sequence[tuple[str, float]] = (),
+) -> StreamData:
+    """Load a processed dataset as warm-up data plus a flow iterator.
+
+    Args:
+        dataset_dir: ``data/processed/<dataset>``.
+        name: Dataset name.
+        warmup_mask_fn: Event times → warm-up mask.
+        numeric: Numeric features of the chosen profile.
+        categorical: Categorical features of the chosen profile.
+        keep: Optional ``flow_id`` → keep mask (load-time subsample).
+        onsets: Known onsets in the streaming phase.
+
+    Returns:
+        The stream; the flow iterator is lazy.
+    """
+    cols = [*numeric, *categorical]
+    frame = load_frame(
+        dataset_dir, ["flow_id", "event_time", "y", "family", *cols]
+    )
+    if keep is not None:
+        frame = frame.loc[keep(frame["flow_id"].to_numpy())].reset_index(
+            drop=True
+        )
+    warm = warmup_mask_fn(frame["event_time"].to_numpy())
+    warm_df, stream_df = (
+        frame.loc[warm],
+        frame.loc[~warm].reset_index(drop=True),
+    )
+    span = float(
+        stream_df["event_time"].iloc[-1] - stream_df["event_time"].iloc[0]
+    )
+    return StreamData(
+        name=name,
+        warm_x=_records(warm_df, cols),
+        warm_y=[int(v) for v in warm_df["y"]],
+        flows=iter_flows(stream_df, cols),
+        numeric=tuple(numeric),
+        categorical=tuple(categorical),
+        onsets=list(onsets),
+        meta={
+            "n_warm": int(warm.sum()),
+            "n_stream": len(stream_df),
+            "rate": len(stream_df) / span if span > 0 else float("nan"),
+            "stream_start": float(stream_df["event_time"].iloc[0]),
+            "stream_end": float(stream_df["event_time"].iloc[-1]),
+        },
+    )

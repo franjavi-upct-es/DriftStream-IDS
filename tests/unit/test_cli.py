@@ -10,7 +10,8 @@ import pytest
 from typer.testing import CliRunner
 
 from driftstream import __version__
-from driftstream.cli import EXIT_NOT_IMPLEMENTED, app
+from driftstream.cli import EXIT_NOT_IMPLEMENTED, _compose, _sweep_configs, app
+from driftstream.core.errors import ConfigError
 
 pytestmark = pytest.mark.unit
 
@@ -20,8 +21,6 @@ CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
 # Command paths from PROJECT_STRUCTURE.md §6, with the minimum arguments
 # each one needs to get past argument parsing.
 PLANNED_COMMANDS: list[list[str]] = [
-    ["run", "experiment=e1_cic_grid"],
-    ["bench"],
     ["analyze", "aggregate", "--experiment", "e1_cic_grid"],
     ["analyze", "hypotheses"],
     ["analyze", "figures"],
@@ -145,3 +144,50 @@ def test_data_download_uses_the_checksum_registry(
 def test_unknown_dataset_is_rejected() -> None:
     result = runner.invoke(app, ["data", "etl", "--dataset", "unsw"])
     assert result.exit_code == 2  # Click usage error
+
+
+def test_sweep_expansion_equals_full_compose() -> None:
+    """Cached group composes + value overrides == one Hydra compose."""
+    cfgs, dropped, _ = _sweep_configs(
+        [
+            "dataset=synth_gaussian,synth_sea",
+            "oracle.budget=0.02,0.05",
+            "seed=3",
+        ],
+        CONFIG_DIR,
+        "config",
+    )
+    assert len(cfgs) == 4
+    assert dropped == 0
+    full = _compose(
+        CONFIG_DIR,
+        "config",
+        ["dataset=synth_sea", "oracle.budget=0.05", "seed=3"],
+    )
+    full.pop("hydra", None)
+    assert cfgs[-1] == full
+
+
+def test_sweep_rejects_unknown_value_key() -> None:
+    with pytest.raises(ConfigError, match="not in the config"):
+        _sweep_configs(["oracle.budgett=0.1,0.2"], CONFIG_DIR, "config")
+
+
+def test_bench_prints_throughput(tmp_path: Path) -> None:
+    out = tmp_path / "bench.json"
+    result = runner.invoke(
+        app,
+        [
+            "bench",
+            "--n-samples",
+            "3000",
+            "--max-flows",
+            "1000",
+            "--config-dir",
+            str(CONFIG_DIR),
+            "--out",
+            str(out),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "arf+adwin+ods" in out.read_text()

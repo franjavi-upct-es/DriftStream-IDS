@@ -14,3 +14,5 @@ target_sessions: 1500000 # hash-based sampling target
 sample_seed: 0 # seed of the ETL sampling (not the run seed)
 source_tz: Asia/Tokyo # timezone of Start Time: verify on 1st month
 onsets: null # unknown onsets: analysed via regret
+periodic_seconds: 604800 # periodic policy period under auto pairing (7 days)
+m_min: 500 # labels after the change point before retraining

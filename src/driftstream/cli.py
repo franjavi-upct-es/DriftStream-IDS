@@ -9,12 +9,13 @@ never mistaken for a silent success.
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 from dataclasses import asdict
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import typer
 from rich.console import Console
@@ -101,23 +102,229 @@ def version() -> None:
     typer.echo(__version__)
 
 
-@app.command(
-    context_settings={"allow_extra_args": True},
-)
+def _compose(
+    config_dir: Path,
+    config_name: str,
+    overrides: list[str],
+    *,
+    hydra: bool = False,
+) -> dict[str, object]:
+    """Compose a config with the Hydra compose API as a plain dict."""
+    from hydra import compose, initialize_config_dir  # noqa: PLC0415
+    from omegaconf import OmegaConf  # noqa: PLC0415
+
+    with initialize_config_dir(
+        config_dir=str(config_dir.resolve()), version_base="1.3"
+    ):
+        cfg = compose(
+            config_name=config_name,
+            overrides=overrides,
+            return_hydra_config=hydra,
+        )
+    plain = OmegaConf.to_container(cfg, resolve=not hydra)
+    assert isinstance(plain, dict)
+    return {str(k): v for k, v in plain.items()}
+
+
+def _is_sweep(override: str) -> bool:
+    _, _, value = override.partition("=")
+    return "," in value or value.strip().startswith("range(")
+
+
+def _parse_value(text: str) -> object:
+    """Parse a plain override value (``0.01``, ``null``, ``abc``) as YAML."""
+    import yaml  # noqa: PLC0415
+
+    return yaml.safe_load(text) if text.strip() else ""
+
+
+def _sweep_configs(
+    overrides: list[str], config_dir: Path, config_name: str
+) -> tuple[list[dict[str, object]], int, int]:
+    """Expand an experiment sweep into resolved configs.
+
+    Hydra composes once per distinct combination of *config group*
+    choices (``dataset=``, ``detector=``, ...); value overrides
+    (``oracle.budget=0.05``, ``seed=3``) are then applied with OmegaConf,
+    after checking that each key exists (as Hydra would). This keeps the
+    8,640-cell E0 expansion to seconds instead of re-initialising Hydra for
+    every cell.
+
+    Returns:
+        The valid configs, the number of dropped invalid cells, and the
+        ``hydra.launcher.n_jobs`` of the experiment (1 if unset).
+    """
+    from hydra import compose, initialize_config_dir  # noqa: PLC0415
+    from omegaconf import OmegaConf  # noqa: PLC0415
+
+    from driftstream.core.errors import ConfigError  # noqa: PLC0415
+    from driftstream.simulate.builder import pairing_error  # noqa: PLC0415
+    from driftstream.simulate.runner import expand_sweep  # noqa: PLC0415
+
+    groups = {p.name for p in config_dir.iterdir() if p.is_dir()}
+
+    def is_group(override: str) -> bool:
+        key = override.split("=", 1)[0].lstrip("+~")
+        return key in groups or key.startswith("hydra/")
+
+    fixed = [o for o in overrides if not _is_sweep(o)]
+    user_sweep = dict(o.split("=", 1) for o in overrides if _is_sweep(o))
+    missing = object()
+    cfgs: list[dict[str, object]] = []
+    dropped = 0
+    with initialize_config_dir(
+        config_dir=str(config_dir.resolve()), version_base="1.3"
+    ):
+        base = compose(config_name, overrides=fixed, return_hydra_config=True)
+        params = dict(OmegaConf.select(base, "hydra.sweeper.params") or {})
+        params.update(user_sweep)
+        n_jobs = int(OmegaConf.select(base, "hydra.launcher.n_jobs") or 1)
+        cache: dict[tuple[str, ...], Any] = {}
+        for combo in expand_sweep(params):
+            group_ovr = tuple(o for o in combo if is_group(o))
+            if group_ovr not in cache:
+                cache[group_ovr] = compose(
+                    config_name, overrides=[*fixed, *group_ovr]
+                )
+            cfg = copy.deepcopy(cache[group_ovr])
+            for ovr in combo:
+                if is_group(ovr):
+                    continue
+                key, _, raw = ovr.partition("=")
+                if OmegaConf.select(cfg, key, default=missing) is missing:
+                    raise ConfigError(f"sweep key {key!r} is not in the config")
+                OmegaConf.update(cfg, key, _parse_value(raw), merge=False)
+            plain = OmegaConf.to_container(cfg, resolve=True)
+            assert isinstance(plain, dict)
+            out = {str(k): v for k, v in plain.items() if k != "hydra"}
+            if pairing_error(out) is None:
+                cfgs.append(out)
+            else:
+                dropped += 1
+    return cfgs, dropped, n_jobs
+
+
+@app.command()
 def run(
     overrides: Annotated[
         list[str] | None,
         typer.Argument(help="Hydra overrides, e.g. experiment=e1_cic_grid."),
     ] = None,
+    jobs: Annotated[
+        int | None,
+        typer.Option(
+            "--jobs", "-j", help="Worker processes (default: config)."
+        ),
+    ] = None,
+    force: Annotated[
+        bool, typer.Option(help="Re-run cells that already completed.")
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option(help="Only print how many cells would run.")
+    ] = False,
+    config_dir: Annotated[
+        Path, typer.Option(help="Hydra config directory.")
+    ] = Path("configs"),
+    config_name: Annotated[
+        str, typer.Option(help="Hydra config name.")
+    ] = "config",
 ) -> None:
-    """Run one config, or a sweep through experiment=...."""
-    _not_implemented("run", "T3.8")
+    """Run one config, or a sweep through experiment=... or a,b lists.
+
+    Sweep values come from the experiment's ``hydra.sweeper.params`` plus
+    any override whose value is a comma list or ``range(a,b)``. Invalid
+    policy/detector cells are dropped; completed cells are skipped.
+    """
+    from driftstream.simulate.runner import (  # noqa: PLC0415
+        run_many,
+        summary_line,
+    )
+
+    cfgs, dropped, cfg_jobs = _sweep_configs(
+        overrides or [], config_dir, config_name
+    )
+    n_jobs = jobs if jobs is not None else (cfg_jobs if len(cfgs) > 1 else 1)
+    _err.print(
+        f"{len(cfgs)} cell(s) to run, {dropped} invalid cell(s) dropped, "
+        f"n_jobs={n_jobs}"
+    )
+    if dry_run or not cfgs:
+        return
+    results = run_many(cfgs, n_jobs=n_jobs, force=force)
+    failed = [(d, e) for status, d, e in results if status == "failed"]
+    for run_dir, error in failed:
+        _err.print(f"[red]failed[/red] {run_dir}: {error}")
+    typer.echo(summary_line(results))
+    if failed:
+        raise typer.Exit(code=1)
 
 
 @app.command()
-def bench() -> None:
-    """Measure simulator throughput in flows per second."""
-    _not_implemented("bench", "T3.12")
+def bench(
+    overrides: Annotated[
+        list[str] | None,
+        typer.Argument(help="Hydra overrides of the benchmarked config."),
+    ] = None,
+    n_samples: Annotated[
+        int, typer.Option(help="Synthetic samples (warm-up included).")
+    ] = 120_000,
+    max_flows: Annotated[
+        int | None,
+        typer.Option(help="Stop after this many stream flows (real data)."),
+    ] = None,
+    config_dir: Annotated[
+        Path, typer.Option(help="Hydra config directory.")
+    ] = Path("configs"),
+    out: Annotated[
+        Path | None, typer.Option(help="Also write the JSON to this file.")
+    ] = None,
+) -> None:
+    """Measure simulator throughput in flows per second (ROADMAP T3.12).
+
+    Runs the main components on the synthetic Gaussian stream, or on a
+    processed dataset when an override selects one (``dataset=cicids2017``),
+    without writing a run directory, and prints flows/s per combination.
+    """
+    import itertools  # noqa: PLC0415
+
+    from driftstream.simulate.builder import build  # noqa: PLC0415
+
+    combos = [
+        ("arf+adwin+ods", ["learner=arf", "detector=adwin"]),
+        ("arf+ks+odu", ["learner=arf", "detector=ks_scores"]),
+        ("arf+none+continuous", ["learner=arf", "detector=none"]),
+        ("batch+none+periodic", ["learner=batch", "detector=none"]),
+    ]
+    user = overrides or []
+    real = any(
+        o.startswith("dataset=") and not o.startswith("dataset=synth")
+        for o in user
+    )
+    n_warm = min(20_000, n_samples // 6)
+    synthetic = [
+        "dataset=synth_gaussian",
+        f"dataset.n_samples={n_samples}",
+        f"dataset.n_warm={n_warm}",
+        f"dataset.t0_index={(n_samples + n_warm) // 2}",
+    ]
+    base = [*([] if real else synthetic), *user]
+    rows: dict[str, dict[str, float]] = {}
+    for name, extra in combos:
+        cfg = _compose(config_dir, "config", [*base, *extra])
+        built = build(cfg, int(cfg["seed"]))  # type: ignore[call-overload]
+        flows = itertools.islice(built.stream.flows, max_flows)
+        res = built.engine.run(flows)
+        rows[name] = {
+            "flows": float(res.n_flows),
+            "seconds": round(res.wall_seconds, 3),
+            "flows_per_second": round(res.flows_per_second, 1),
+        }
+        _err.print(f"{name}: {rows[name]['flows_per_second']:.0f} flows/s")
+    text = json.dumps(rows, indent=2)
+    typer.echo(text)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
 
 
 # --------------------------------------------------------------------------
@@ -197,11 +404,6 @@ def data_download(
             window = cfg["window"]
             assert isinstance(window, dict)
             files = kyoto_files(str(window["start"]), str(window["end"]))
-            if not all((data_root / f.target).exists() for f in files):
-                typer.echo(
-                    "kyoto2006: downloading the Kaggle archive (≈ 14.5 GB; "
-                    "an interrupted download resumes on the next run)"
-                )
         for res in sync(files, data_root, sums, strict=strict, extract=extract):
             got = "downloaded" if res.downloaded else "present"
             typer.echo(

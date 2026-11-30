@@ -219,8 +219,9 @@ those flows are queried from `t0 + o` and released `D` later (A3), so
 τ_rec = max( τ_det , o + D + T_collect(m_eff) )            [s]
 ```
 
-where `T_collect(m)` is the time to query `m` labels (§5.3; `m/(Bλ)` without a
-burst). The offset `o` encodes which labels the policy may use
+where `T_collect(m)` is the time to query `m` labels from `t0 + o` (§5.3;
+`m/(Bλ)` without a burst; a burst starts at the alarm, i.e. `τ_det − o` seconds
+into the collection). The offset `o` encodes which labels the policy may use
 (`bounds.LabelOrigin`):
 
 | Origin                 | `o`         | Meaning                                   | Resulting `τ_rec`               |
@@ -229,13 +230,24 @@ burst). The offset `o` encodes which labels the policy may use
 | `ALARM`                | `τ_det`     | Only flows seen after the alarm           | `τ_det + D + T_collect`         |
 | `AFTER_ALARM_ARRIVALS` | `τ_det − D` | Only labels that _arrive_ after the alarm | `max(τ_det, τ_det + T_collect)` |
 
-ARCHITECTURE.md §4.4 uses `AFTER_ALARM_ARRIVALS` for ODS
-(`D + n*/(ρBλ) + m_a/(Bλ)`) and `ALARM` for the burst row. Its ODU row,
-`max(τ_det_unsup, D) + m_a/(Bλ)`, matches none of the three origins exactly: it
-lies between `CHANGE_POINT` and `ALARM`. `predict()` uses `ALARM` for ODU (the
-conservative reading that matches how the burst row was derived); the exact rule
-is fixed when the KS detector's change-time estimate is implemented (T3.6) and
-frozen in the pre-registration.
+**Decision (OD-2, T3.6): every alarm policy uses `CHANGE_POINT`.** Every
+implemented detector reports as `estimated_change_time` the event time of the
+_oldest observation of the window that triggered it_: ADWIN the start of its
+post-cut sub-window, KS and MMD the oldest flow of the first rejecting test
+window, DDM the start of its warning phase. ODS, ODU and the burst policy
+retrain on labels of flows with event time at or after that estimate
+(`policies/on_detect.py`), so the retraining set starts at the onset, up to the
+estimate's error, and the labels queried between the onset and the alarm count:
+
+```text
+τ_rec(ODS, ODU) = max(τ_det, D + m_eff/(Bλ))
+τ_rec(burst)    = max(τ_det, D + T_collect(m_eff; burst from τ_det))
+```
+
+The `ALARM` and `AFTER_ALARM_ARRIVALS` origins stay in the model as sensitivity
+variants (an estimate that lags the onset). An estimate that _precedes_ `t0`
+mixes some pre-drift labels into the retraining set; the model ignores that, and
+E0 measures the effect (§9).
 
 ### 5.2 The recovery floor (H3)
 
@@ -282,13 +294,13 @@ that the burst arm of E4 is only informative if `C` is a factor of the design
 
 ### 5.4 Other policies
 
-| Policy                       | Prediction                                                   | Notes                                                                             |
-| ---------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `continuous` (ARF, no reset) | `D + m_ARF / (Bλ)`                                           | Attains the `C = 0` floor; `m_ARF` is ARF's own label need (E0)                   |
-| `periodic` (period `T`)      | `D + m_a/(Bλ) + T/2` (worst: `+ T`)                          | Retrain phase independent of `t0`; assumes the window keeps the post-drift labels |
-| ODS                          | §5.1 with `τ_det = τ_det_sup`, origin `AFTER_ALARM_ARRIVALS` | `D` enters twice: through detection and through collection                        |
-| ODU                          | §5.1 with `τ_det = τ_det_unsup`, origin `ALARM`              |                                                                                   |
-| ODU + burst                  | §5.1 with origin `ALARM`, `T_collect` from §5.3              | `D` is never removed (unit-tested)                                                |
+| Policy                       | Prediction                                                   | Notes                                                                                              |
+| ---------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `continuous` (ARF, no reset) | `D + m_ARF / (Bλ)`                                           | Attains the `C = 0` floor; `m_ARF` is ARF's own label need (E0)                                    |
+| `periodic` (period `T`)      | `D + m_a/(Bλ) + T/2` (worst: `+ T`)                          | Retrain phase independent of `t0`; assumes the window keeps the post-drift labels                  |
+| ODS                          | §5.1 with `τ_det = τ_det_sup`, origin `CHANGE_POINT`         | Recovery cannot precede the alarm, so `D` acts through detection when `τ_det_sup > D + m_eff/(Bλ)` |
+| ODU                          | §5.1 with `τ_det = τ_det_unsup`, origin `CHANGE_POINT`       |                                                                                                    |
+| ODU + burst                  | §5.1 with origin `CHANGE_POINT`, burst from the alarm (§5.3) | `D` is never removed (unit-tested); gain still `≤ C/(Bλ)` (property-tested for any burst start)    |
 
 ### 5.5 Random (log-normal) delays
 
@@ -384,11 +396,12 @@ s; ODU 5,698 s; ODU + burst (k = 5) 5,198 s; ODS 8,050 s.
 
 ## 10. Changes with respect to ARCHITECTURE.md §4
 
-| #   | Change                                                                                                                      | Reason                                                                                 | Effect                                    |
-| --- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------- |
-| C1  | `n*` is the clock-phase average of a mean-field replay of River's exact rule; the separate `c_clock/(ρBλ)` term is absorbed | Implementation-aligned; validated against River Monte Carlo                            | §4.2 formula simplifies to `D + n*/(ρBλ)` |
-| C2  | Expected KS delay uses `(p − ½)k`; ARCHITECTURE's `p·k` is the worst case; `c_KS = crit/d_KS` derived (mixture lemma)       | Uniform check phase; closed form for `c_KS`                                            | §4.3                                      |
-| C3  | Floor becomes `D + (m − C)⁺/(Bλ)`                                                                                           | The token bucket allows up to `C` saved labels; without this bursts would "violate" H3 | H3 decision rule                          |
-| C4  | Unified retrain-on-alarm formula with a label origin; ODU uses origin `ALARM`                                               | ARCHITECTURE's ODU row matches no consistent origin                                    | §4.4 ODU row                              |
-| C5  | Burst gain bounded by `C/(Bλ)`                                                                                              | Token-bucket financing                                                                 | E4 design (OD-1)                          |
-| C6  | Expected floor for log-normal delays                                                                                        | Jensen: heavy tails release many labels early                                          | H3 rule for the log-normal variants       |
+| #   | Change                                                                                                                      | Reason                                                                                     | Effect                                    |
+| --- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| C1  | `n*` is the clock-phase average of a mean-field replay of River's exact rule; the separate `c_clock/(ρBλ)` term is absorbed | Implementation-aligned; validated against River Monte Carlo                                | §4.2 formula simplifies to `D + n*/(ρBλ)` |
+| C2  | Expected KS delay uses `(p − ½)k`; ARCHITECTURE's `p·k` is the worst case; `c_KS = crit/d_KS` derived (mixture lemma)       | Uniform check phase; closed form for `c_KS`                                                | §4.3                                      |
+| C3  | Floor becomes `D + (m − C)⁺/(Bλ)`                                                                                           | The token bucket allows up to `C` saved labels; without this bursts would "violate" H3     | H3 decision rule                          |
+| C4  | Unified retrain-on-alarm formula with a label origin; ODU uses origin `ALARM` (superseded by C7)                            | ARCHITECTURE's ODU row matches no consistent origin                                        | §4.4 ODU row                              |
+| C5  | Burst gain bounded by `C/(Bλ)`                                                                                              | Token-bucket financing                                                                     | E4 design (OD-1)                          |
+| C6  | Expected floor for log-normal delays                                                                                        | Jensen: heavy tails release many labels early                                              | H3 rule for the log-normal variants       |
+| C7  | ODS, ODU and burst use label origin `CHANGE_POINT` (OD-2); a burst may start after the collection origin                    | Detectors report the oldest observation of the triggering window as the change time (T3.6) | §4.4 rows for ODS, ODU and burst          |

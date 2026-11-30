@@ -3,17 +3,23 @@
 # E4: policy comparison at fixed (D, B) (ARCHITECTURE.md §11.6).
 experiment: e4_policies
 defaults:
-  - override /dataset: cicids2017
-  - override /hydra/launcher: joblib
+    - override /dataset: cicids2017
+    - override /hydra/launcher: joblib
+run:
+    policy_pairing: explicit # the policy group is the factor of E4
 oracle:
-  budget: 0.01
-  delay:
-    mean_seconds: 1800
+    budget: 0.01
+    delay:
+        mean_seconds: 1800
 hydra:
-  mode: MULTIRUN
-  launcher:
-    n_jobs: 16            # 20-core laptop; headroom for OS and Docker
-  sweeper:
-    params:
-      policy: continuous,periodic,on_detect_sup,on_detect_unsup,budget_burst
-      seed: range(0,10)
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16 # 20-core laptop; headroom for OS and Docker
+    sweeper:
+        params:
+            # Only the 5 valid (policy, detector) cells run; the runner drops the
+            # rest (simulate.builder.pairing_error): continuous/periodic+none,
+            # on_detect_sup+adwin, on_detect_unsup+ks_scores, budget_burst+ks_scores.
+            policy: continuous,periodic,on_detect_sup,on_detect_unsup,budget_burst
+            detector: none,adwin,ks_scores
+            seed: range(0,10)

@@ -8,3 +8,5 @@ t0_index: 100000 # index of the first post-drift sample
 shift: 1.0 # mean-shift magnitude (controls delta-epsilon)
 target_delta_eps: 0.2 # error jump the generator calibrates to (T3.10)
 dim: 10
+periodic_seconds: 3600 # periodic policy period under auto pairing
+m_min: 500 # labels after the change point before retraining

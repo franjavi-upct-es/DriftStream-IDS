@@ -9,3 +9,5 @@ variant_before: 0
 variant_after: 2
 width: 1 # abrupt drift
 target_delta_eps: 0.2 # error jump the generator calibrates to (T3.10)
+periodic_seconds: 3600 # periodic policy period under auto pairing
+m_min: 500 # labels after the change point before retraining

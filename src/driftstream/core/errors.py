@@ -10,8 +10,10 @@ from __future__ import annotations
 
 __all__ = [
     "ChecksumMismatchError",
+    "ConfigError",
     "DataValidationError",
     "DriftStreamError",
+    "LabelLeakError",
     "SchemaError",
     "UnknownLabelError",
     "UnsafeArchiveError",
@@ -53,3 +55,11 @@ class ChecksumMismatchError(DriftStreamError):
 
 class UnsafeArchiveError(DriftStreamError):
     """An archive member would be written outside the target directory."""
+
+
+class LabelLeakError(DriftStreamError):
+    """Ground truth was read outside the oracle or the evaluator."""
+
+
+class ConfigError(DriftStreamError):
+    """A run configuration is invalid or inconsistent."""

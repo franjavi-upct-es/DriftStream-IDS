@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 
 from driftstream.theory.bounds import (
     LabelOrigin,
+    collection_time,
     recovery_floor,
     tau_rec_burst,
     tau_rec_continuous,
@@ -57,9 +58,47 @@ def test_every_policy_respects_the_floor(
     assert tau_rec_periodic(d, m, b, lam, period) >= floor - tol
     assert tau_rec_on_detect(t, d, m, b, lam, origin=origin) >= floor - tol
     burst = tau_rec_burst(
-        t, d, m, b, lam, burst_factor=k, burst_horizon=h, bucket_capacity=c
+        t,
+        d,
+        m,
+        b,
+        lam,
+        burst_factor=k,
+        burst_horizon=h,
+        bucket_capacity=c,
+        origin=origin,
     )
     assert burst >= floor - tol
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    m=labels,
+    b=budgets,
+    lam=rates,
+    c=capacity,
+    k=st.floats(1, 100),
+    h=st.floats(0, 1e6),
+    start=st.floats(0, 1e6),
+)
+def test_burst_gain_is_bounded_by_saved_tokens(
+    m: float, b: float, lam: float, c: float, k: float, h: float, start: float
+) -> None:
+    """A burst starting anywhere saves at most C / (B lambda) seconds."""
+    plain = collection_time(m, b, lam)
+    fast = collection_time(
+        m,
+        b,
+        lam,
+        burst_factor=k,
+        burst_horizon=h,
+        bucket_capacity=c,
+        burst_start=start,
+    )
+    assert fast <= plain + 1e-9 * (1 + plain)
+    assert plain - fast <= c / (b * lam) + 1e-6 * (1 + plain)
+    if m <= b * lam * start:
+        assert fast == pytest.approx(plain)  # done before the burst starts
 
 
 @settings(max_examples=200, deadline=None)

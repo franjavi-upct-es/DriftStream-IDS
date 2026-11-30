@@ -18,6 +18,40 @@ Entry format:
 
 ---
 
+## 2026-11-25 — Phase 3: the simulator meets River (and three silent bugs)
+
+- **Context:** T3.1–T3.15; `simulate/`, `detectors/`, `learners/arf.py`; smoke
+  runs in a scratch `results/` (not kept).
+- **Observation 1 (parity):** with `B = 1`, constant `D` and continuous ARF, the
+  engine's scores equal a reference loop on River's `simulate_qa` **bit for
+  bit** at `D` ∈ {0, 7.5, 60} s (3,500 flows).
+- **Observation 2 (theory vs. learner Δε):** on `synth_gaussian` (target Δε =
+  0.20, 25,000 stream flows, `D` = 100 s, `B` = 5 %), ARF's measured error went
+  6.0 % → 21.0 % (Δε ≈ 0.15, not 0.20): ODS also learns online, so ARF partly
+  adapts. River's own ADWIN does not fire on that exact random-label sequence
+  (299 pre, 310 post), while `predict()` fed the generator's Δε forecast an
+  alarm after 758 s.
+- **Observation 3 (silent bugs found by tests):** (a) River 0.27's native trees
+  crash on string features, so ARF would have failed on every real CIC/Kyoto
+  run; (b) the MMD detector could never fire (minimum p-value 1/201 > α =
+  0.001); (c) River's DDM false-alarms early on stationary low-error streams
+  (17/30 at 5 % error, 7/30 at 20 %).
+- **Observation 4 (gate):** with an online champion, re-scoring the champion on
+  the held-out labels made the gate reject every candidate (it had already
+  learnt those labels).
+- **Observation 5 (token bucket):** the random selector spends at ≈ `B` per
+  flow, so the bucket stays near empty in steady state; the saved tokens
+  available to a burst are ≈ `C` only right after a quiet period. Same
+  conclusion as Phase 1 (gain ≤ `C/(Bλ)`), now seen in the counters.
+- **Interpretation:** (2) E0 must feed `predict()` the _learner's_ measured
+  ε₀/ε₁ and calibrate `m_a`, not the generator's Bayes values (`theory.json` is
+  marked `provisional_m_a`); (3) all three would have biased E1–E4 without
+  crashing loudly, except (a); (4) the gate must use prequential predictions for
+  the champion; (5) strengthens OD-1 (b).
+- **Action:** dense one-hot in ARF; MMD α = 0.01 and an α check; DDM parity
+  test; prequential champion in the gate; decision-log entries; E0 analysis
+  (T4.x) uses measured ε from the static/oracle runs.
+
 ## 2026-11-25 — Phase 2: what the real CIC-IDS2017 files contain
 
 - **Context:** T2.1/T2.2; the dataset authors' labelling notebook

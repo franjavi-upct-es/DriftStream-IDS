@@ -148,11 +148,12 @@ driftstream-ids/
 │   ├── CHECKSUMS.raw                 # SHA-256 of expected raw files (Phase 2)
 │   ├── raw/
 │   │   ├── cicids2017_corrected/     # Per-day CSVs as downloaded
-│   │   └── kyoto2006/                # Daily text files YYYY/MM/YYYYMMDD.txt
+│   │   └── kyoto2006/                # _zips/ + unzipped YYYY/MM/…/YYYYMMDD.txt
 │   ├── interim/                      # Temporary ETL outputs (safe to delete)
 │   └── processed/
 │       ├── cicids2017/
 │       │   ├── flows.parquet/day=YYYY-MM-DD/part-*.parquet
+│       │   ├── etl_report.json       # what the ETL dropped, imputed, counted
 │       │   ├── drift_onsets.json
 │       │   ├── feature_profile.json
 │       │   ├── stats.json
@@ -173,17 +174,17 @@ driftstream-ids/
 │       ├── seeds.py                  # SeedSequence spawning per component (Phase 3)
 │       │
 │       ├── core/
+│       │   ├── errors.py             # Exception hierarchy (exists from Phase 2)
 │       │   ├── types.py              # Flow, Prediction, LabelRequest, DelayedLabel, DriftAlarm
 │       │   ├── interfaces.py         # Learner, QuerySelector, LabelOracle, DriftDetector, AdaptationPolicy, Evaluator
 │       │   ├── actions.py            # LearnOne, Buffer, Retrain, Promote, ResetDetector, Burst
 │       │   ├── registry.py           # Model registry interface + in-memory implementation
-│       │   ├── guards.py             # Runtime label-access guard
-│       │   └── errors.py
+│       │   └── guards.py             # Runtime label-access guard
 │       │
 │       ├── data/
-│       │   ├── download.py           # Fetch raw files, verify CHECKSUMS.raw
-│       │   ├── schema.py             # Canonical schema, pyarrow schema, validators
-│       │   ├── loaders.py            # Time-ordered Parquet iterators → Flow
+│       │   ├── download.py           # Resumable fetch, TOFU SHA-256, zip-slip-safe extraction
+│       │   ├── schema.py             # Canonical columns, name normalisation, checks
+│       │   ├── loaders.py            # Processed-table reader (Phase 2); Flow iterator (Phase 3)
 │       │   ├── features.py           # Feature profiles, encoders fitted on warm-up
 │       │   ├── splits.py             # Warm-up / streaming split per dataset
 │       │   ├── subsample.py          # Deterministic hash-based subsampling
@@ -192,9 +193,10 @@ driftstream-ids/
 │       ├── etl/
 │       │   ├── cicids2017.py         # pandas ETL (UTC, labels, dedup, onsets)
 │       │   ├── spark_kyoto_etl.py    # PySpark ETL (leakage removal, sampling)
-│       │   ├── onsets.py             # drift_onsets.json computation
-│       │   ├── stats.py              # stats.json (λ per hour, class ratios)
-│       │   └── validate.py           # Post-ETL assertions (monotonic time, no leaks)
+│       │   ├── onsets.py             # drift_onsets.json computation + eligibility
+│       │   ├── stats.py              # stats.json (λ per bin, class ratios)
+│       │   ├── validate.py           # 12 post-ETL checks (time, labels, leaks, checksums…)
+│       │   └── writer.py             # Shared output stage: sort, flow_id, Parquet, side files
 │       │
 │       ├── oracle/
 │       │   ├── delay_models.py       # constant, lognormal, (empirical)
@@ -248,6 +250,7 @@ driftstream-ids/
 │       │   └── from_config.py        # Resolved config + stream quantities → TheoryInputs
 │       │
 │       ├── analysis/
+│       │   ├── eda.py                # λ(t), attack share, family timeline, feature shift
 │       │   ├── aggregate.py          # Collect runs → results/aggregated/*.parquet
 │       │   ├── stats.py              # OLS, Friedman, Wilcoxon-Holm, bootstrap, KM
 │       │   ├── hypotheses.py         # H1–H5 decision procedures (pre-registered)
@@ -305,40 +308,35 @@ driftstream-ids/
 │   └── wordcount.py                  # Essay word count (excluding refs)
 │
 ├── tests/
-│   ├── conftest.py                   # Fixtures: repo root, config dir (more from Phase 3)
+│   ├── conftest.py                   # Fixtures: repo root, config dir, raw-data fixtures
 │   ├── unit/
-│   │   ├── test_cli.py               # Every planned command exists (exit code 3)
+│   │   ├── test_cli.py               # Planned commands (exit 3), sweep expansion, bench
 │   │   ├── test_config_tree.py       # Every group option and experiment composes
 │   │   ├── test_repo_conventions.py  # First-line path comment in every file
 │   │   ├── test_adwin_replay.py      # ADWIN port = River alarms; n* monotone; MC check
+│   │   ├── test_theory_bounds.py     # Hand-computed bounds; OD-2 change-point origin
 │   │   ├── test_theory_from_config.py
-│   │   ├── test_budget.py
-│   │   ├── test_delay_models.py
-│   │   ├── test_label_oracle.py
-│   │   ├── test_selectors.py
-│   │   ├── test_detectors.py
-│   │   ├── test_policies.py
-│   │   ├── test_metrics.py
-│   │   ├── test_recovery.py
-│   │   ├── test_regret.py
-│   │   ├── test_theory_bounds.py
-│   │   └── test_schemas.py
+│   │   ├── test_data_basics.py       # schema, subsample, splits, feature profiles
+│   │   ├── test_download.py          # fetch, checksums, zip slip, sync
+│   │   ├── test_cic_labels.py        # label mapping incl. Attempted and aliases
+│   │   ├── test_validate.py          # each broken invariant is detected
+│   │   ├── test_eda.py
+│   │   ├── test_core_and_selection.py        # label guard, registry, seeds, bucket, selectors
+│   │   ├── test_oracle_learners_detectors.py # delays, oracle, ARF/HGB, ADWIN/DDM/KS/MMD
+│   │   ├── test_policies_evaluation.py       # policies, metrics, onsets, recovery, regret, writer
+│   │   └── test_engine_runner.py             # event order, promotion, gate, builder, runner, synthetic
 │   ├── property/
-│   │   ├── test_theory_floor.py      # No policy formula beats the recovery floor
-│   │   ├── test_budget_prefix_invariant.py
-│   │   ├── test_delay_causality.py
-│   │   └── test_event_ordering.py
+│   │   ├── test_theory_floor.py      # Floor holds; burst gain <= C/(B lambda) for any start
+│   │   └── test_simulator_invariants.py  # budget prefix, delay causality, event ordering
 │   ├── integration/
-│   │   ├── test_engine_determinism.py
-│   │   ├── test_parity_with_river_delay.py
-│   │   ├── test_no_label_leak.py
-│   │   ├── test_etl_cic_small.py
-│   │   └── test_etl_kyoto_small.py
+│   │   ├── test_simulator.py         # River parity at B = 1, no label leak, determinism, CLI sweep
+│   │   ├── test_etl_cic_small.py     # CIC ETL on the generated fixture
+│   │   ├── test_etl_kyoto_small.py   # Kyoto ETL with a local Spark session
+│   │   └── test_notebooks_eda.py     # notebooks 01/02 run end to end
 │   ├── e2e/
 │   │   └── test_stream_smoke.py      # docker compose up → 1k flows → assertions
-│   └── fixtures/
-│       ├── cic_sample.csv            # A few hundred synthetic rows in CIC format
-│       └── kyoto_sample.txt          # A few hundred synthetic rows in Kyoto format
+│   (raw-data fixtures are generated in conftest.py: CIC weekday CSVs and
+│    Kyoto YYYYMMDD.txt files in the real formats; nothing committed)
 │
 ├── results/                          # NOT committed except aggregated/figures/tables
 │   ├── runs/                         # One dir per (experiment, config_hash, seed)
@@ -352,7 +350,7 @@ driftstream-ids/
 │   ├── preregistration.md            # H1–H5, analysis plan (frozen at M3, tag prereg-v1)
 │   ├── lab_notebook.md               # Dated log of findings and surprises
 │   ├── decision_log.md               # Small decisions not worth an ADR
-│   ├── data_cards/                   # (Phase 2)
+│   ├── data_cards/
 │   │   ├── cicids2017.md
 │   │   └── kyoto2006.md
 │   ├── experiment_cards/
@@ -524,7 +522,7 @@ modules =
 ```
 
 Label-access checks (`Flow.y`) are enforced separately by
-`tests/integration/test_no_label_leak.py` (an AST scan + runtime guard), as
+`tests/integration/test_simulator.py` (an AST scan + runtime guard), as
 described in `ARCHITECTURE.md` §15.4.
 
 ---
@@ -630,7 +628,9 @@ Run with: `uv run driftstream run experiment=e1_cic_grid`.
 
 Policy pairing (e.g. `detector=none` → `continuous`/`periodic`; `adwin` → ODS;
 `ks_scores` → ODU) is resolved in `simulate/builder.py` through an explicit
-mapping table, so invalid combinations are impossible.
+mapping table when `run.policy_pairing: auto`. With `explicit` (E4) the `policy`
+group is used as given and `builder.pairing_error` drops invalid cells (e.g. ODS
+with KS) before a sweep runs.
 
 ### 5.4 Config identity
 
@@ -646,24 +646,24 @@ mapping table, so invalid combinations are impossible.
 Makefile. Commands that are not implemented yet exit with **code 3** and name
 the ROADMAP task that will implement them.
 
-| Command                                                                                                                 | What it does                                                   | Task        |
-| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------- |
-| `driftstream version`                                                                                                   | Print the package version                                      | ✅          |
-| `driftstream data download [--dataset cic\|kyoto\|all]`                                                                 | Download raw data, verify `CHECKSUMS.raw`                      | T2.1 / T2.3 |
-| `driftstream data etl --dataset cic`                                                                                    | pandas ETL for CIC-IDS2017 corrected                           | T2.2        |
-| `driftstream data etl --dataset kyoto [--spark-master local[*]]`                                                        | PySpark ETL for Kyoto 2006+                                    | T2.4        |
-| `driftstream data validate --dataset …`                                                                                 | Post-ETL assertions; writes `stats.json`                       | T2.5        |
-| `driftstream theory predict --rate … --eps0 … --eps1 … --m-a … --n-pre-flows … [--ks-distance …] [--out …] [overrides]` | Print (and save) the analytic predictions for a config as JSON | ✅          |
-| `driftstream run [overrides]`                                                                                           | Run one config (or a sweep, via `experiment=…`)                | T3.8        |
-| `driftstream bench`                                                                                                     | Measure simulator throughput (flows/s)                         | T3.12       |
-| `driftstream analyze aggregate --experiment e1_cic_grid`                                                                | Runs → `results/aggregated/`                                   | T6.1        |
-| `driftstream analyze hypotheses`                                                                                        | Apply pre-registered H1–H5 decision rules                      | T6.2        |
-| `driftstream analyze figures` / `tables`                                                                                | Regenerate all essay figures/tables                            | T6.3 / T6.4 |
-| `driftstream stream up\|down\|status`                                                                                   | Docker compose lifecycle                                       | T5.1        |
-| `driftstream stream run --experiment e5_parity_cic`                                                                     | Replay through Kafka–Spark; sink to `results/stream/`          | T5.8        |
-| `driftstream stream compare --run …`                                                                                    | Parity metrics: stream vs. simulator                           | T5.6        |
-| `driftstream essay build [--format pdf\|docx]`                                                                          | Pandoc build                                                   | T7.8        |
-| `driftstream essay wordcount`                                                                                           | Word count excluding references                                | T7.4        |
+| Command                                                                                                                 | What it does                                                                                                                     | Task        |
+| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `driftstream version`                                                                                                   | Print the package version                                                                                                        | ✅          |
+| `driftstream data download [--dataset cic\|kyoto\|all] [--strict] [--no-extract]`                                       | Download raw data, verify/record `CHECKSUMS.raw`, extract safely                                                                 | ✅          |
+| `driftstream data etl --dataset cic [overrides]`                                                                        | pandas ETL for CIC-IDS2017 improved                                                                                              | ✅          |
+| `driftstream data etl --dataset kyoto [--spark-master local[*]]`                                                        | PySpark ETL for Kyoto 2006+                                                                                                      | ✅          |
+| `driftstream data validate --dataset …`                                                                                 | 12 post-ETL checks; exit code 1 on any failure                                                                                   | ✅          |
+| `driftstream theory predict --rate … --eps0 … --eps1 … --m-a … --n-pre-flows … [--ks-distance …] [--out …] [overrides]` | Print (and save) the analytic predictions for a config as JSON                                                                   | ✅          |
+| `driftstream run [overrides] [--jobs N] [--force] [--dry-run]`                                                          | Run one config, or a sweep (`experiment=…` and/or `a,b` / `range(a,b)` values); invalid policy cells dropped, done cells skipped | ✅          |
+| `driftstream bench [overrides] [--n-samples N] [--max-flows N] [--out …]`                                               | Measure simulator throughput (flows/s); synthetic by default, `dataset=cicids2017` for real data                                 | ✅          |
+| `driftstream analyze aggregate --experiment e1_cic_grid`                                                                | Runs → `results/aggregated/`                                                                                                     | T6.1        |
+| `driftstream analyze hypotheses`                                                                                        | Apply pre-registered H1–H5 decision rules                                                                                        | T6.2        |
+| `driftstream analyze figures` / `tables`                                                                                | Regenerate all essay figures/tables                                                                                              | T6.3 / T6.4 |
+| `driftstream stream up\|down\|status`                                                                                   | Docker compose lifecycle                                                                                                         | T5.1        |
+| `driftstream stream run --experiment e5_parity_cic`                                                                     | Replay through Kafka–Spark; sink to `results/stream/`                                                                            | T5.8        |
+| `driftstream stream compare --run …`                                                                                    | Parity metrics: stream vs. simulator                                                                                             | T5.6        |
+| `driftstream essay build [--format pdf\|docx]`                                                                          | Pandoc build                                                                                                                     | T7.8        |
+| `driftstream essay wordcount`                                                                                           | Word count excluding references                                                                                                  | T7.4        |
 
 ---
 
@@ -732,25 +732,25 @@ results/stream/e5_parity_cic/<config_hash>/seed=0/trigger=1s/
 
 `make help` lists every target with its description.
 
-| Target                                     | Command (summary)                                       | Expected duration*              |
-| ------------------------------------------ | ------------------------------------------------------- | ------------------------------- |
-| `make setup`                               | `uv sync --all-groups && pre-commit install`            | minutes                         |
-| `make lint`                                | `ruff check . && ruff format --check . && lint-imports` | seconds                         |
-| `make format`                              | `ruff check --fix . && ruff format .`                   | seconds                         |
-| `make typecheck`                           | `mypy` (packages configured in `pyproject.toml`)        | < 1 min                         |
-| `make test`                                | `pytest -m "not slow and not stream"`                   | < 2 min                         |
-| `make coverage`                            | Fast tests with a coverage report                       | < 2 min                         |
-| `make check`                               | `lint` + `typecheck` + `test` (what CI runs)            | < 3 min                         |
-| `make test-all`                            | `pytest` (includes integration + slow)                  | ~10 min                         |
-| `make data`                                | download + ETL + validate for both datasets             | 30–90 min (Kyoto ETL dominates) |
-| `make bench`                               | Simulator throughput benchmark                          | minutes                         |
-| `make e0` … `make e4`                      | `driftstream run experiment=eN_*`                       | see ARCHITECTURE §11.8          |
-| `make stream-up` / `stream-down`           | docker compose profile `core`                           | ~1 min                          |
-| `make stream-e5` / `stream-e6`             | Run the parity/throughput experiments                   | 30–120 min                      |
-| `make aggregate hypotheses figures tables` | Analysis pipeline                                       | minutes                         |
-| `make essay`                               | Build PDF (and DOCX if configured)                      | seconds                         |
-| `make all`                                 | Everything, in order                                    | ~1–2 days compute               |
-| `make clean-interim`                       | Remove `data/interim/`                                  | —                               |
+| Target                                     | Command (summary)                                          | Expected duration*              |
+| ------------------------------------------ | ---------------------------------------------------------- | ------------------------------- |
+| `make setup`                               | `uv sync --all-groups --extra spark && pre-commit install` | minutes                         |
+| `make lint`                                | `ruff check . && ruff format --check . && lint-imports`    | seconds                         |
+| `make format`                              | `ruff check --fix . && ruff format .`                      | seconds                         |
+| `make typecheck`                           | `mypy` (packages configured in `pyproject.toml`)           | < 1 min                         |
+| `make test`                                | `pytest -m "not slow and not stream"`                      | < 2 min                         |
+| `make coverage`                            | Fast tests with a coverage report                          | < 2 min                         |
+| `make check`                               | `lint` + `typecheck` + `test` (what CI runs)               | < 3 min                         |
+| `make test-all`                            | `pytest` (includes integration + slow)                     | ~10 min                         |
+| `make data`                                | download + ETL + validate for both datasets                | 30–90 min (Kyoto ETL dominates) |
+| `make bench`                               | Simulator throughput benchmark                             | minutes                         |
+| `make e0` … `make e4`                      | `driftstream run experiment=eN_*`                          | see ARCHITECTURE §11.8          |
+| `make stream-up` / `stream-down`           | docker compose profile `core`                              | ~1 min                          |
+| `make stream-e5` / `stream-e6`             | Run the parity/throughput experiments                      | 30–120 min                      |
+| `make aggregate hypotheses figures tables` | Analysis pipeline                                          | minutes                         |
+| `make essay`                               | Build PDF (and DOCX if configured)                         | seconds                         |
+| `make all`                                 | Everything, in order                                       | ~1–2 days compute               |
+| `make clean-interim`                       | Remove `data/interim/`                                     | —                               |
 
 \*Durations are refined in ROADMAP Phase 3 after the benchmark.
 

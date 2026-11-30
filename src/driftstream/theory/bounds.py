@@ -103,6 +103,7 @@ def collection_time(
     burst_factor: float = 1.0,
     burst_horizon: float = 0.0,
     bucket_capacity: float = math.inf,
+    burst_start: float = 0.0,
 ) -> float:
     """Time needed to *query* ``m`` labels from a given instant.
 
@@ -112,6 +113,9 @@ def collection_time(
     ``bucket_capacity`` extra tokens: the burst ends early when the saved
     tokens run out, after ``C / ((k - 1) * B * lambda)`` seconds
     (theory.md §5.3). The bucket is assumed full when the burst starts.
+    The burst may start ``burst_start`` seconds after the collection
+    origin (a change-point origin collects at the base rate until the
+    alarm, then bursts; theory.md §5.1, OD-2).
 
     Args:
         m: Labels to collect.
@@ -120,11 +124,13 @@ def collection_time(
         burst_factor: Query-rate multiplier ``k`` (>= 1).
         burst_horizon: Maximum burst duration ``H``, seconds.
         bucket_capacity: Token-bucket cap ``C``, tokens.
+        burst_start: Burst start after the collection origin, seconds.
 
     Returns:
         Seconds until the ``m``-th label is queried (``inf`` if never).
     """
     _check_non_negative("m", m)
+    _check_non_negative("burst_start", burst_start)
     _check_non_negative("burst_horizon", burst_horizon)
     _check_non_negative("bucket_capacity", bucket_capacity)
     if burst_factor < 1.0:
@@ -138,10 +144,13 @@ def collection_time(
     if burst_factor > 1.0 and burst_horizon > 0.0:
         exhaust = bucket_capacity / ((burst_factor - 1.0) * base)
         burst_len = min(burst_horizon, exhaust)
+    before = base * burst_start
+    if m <= before or burst_len == 0.0:
+        return m / base
     during = burst_factor * base * burst_len
-    if m <= during:
-        return m / (burst_factor * base)
-    return burst_len + (m - during) / base
+    if m - before <= during:
+        return burst_start + (m - before) / (burst_factor * base)
+    return burst_start + burst_len + (m - before - during) / base
 
 
 def tau_det_sup(
@@ -375,7 +384,7 @@ def tau_rec_on_detect(
     budget: float,
     rate: float,
     *,
-    origin: LabelOrigin = LabelOrigin.ALARM,
+    origin: LabelOrigin = LabelOrigin.CHANGE_POINT,
     m_min: float = 0.0,
     burst_factor: float = 1.0,
     burst_horizon: float = 0.0,
@@ -388,8 +397,11 @@ def tau_rec_on_detect(
 
         tau_rec = max(tau_det, o + D + T_collect)
 
-    where ``T_collect`` is the time to query the labels (a burst, if any,
-    starts at the alarm and therefore only applies when ``o = tau_det``).
+    where ``T_collect`` is the time to query the labels from ``t0 + o``.
+    A burst, if any, starts at the alarm, i.e. ``tau_det - o`` seconds
+    into the collection (theory.md §5.1). The default origin is the
+    change point: every detector reports the oldest observation of its
+    triggering window as the change time (OD-2, decided in T3.6).
 
     Args:
         tau_det: Detection delay, seconds after the onset.
@@ -417,14 +429,14 @@ def tau_rec_on_detect(
         offset = tau_det
     else:
         offset = max(tau_det - delay, 0.0)
-    burst = origin is LabelOrigin.ALARM
     t_collect = collection_time(
         needed,
         budget,
         rate,
-        burst_factor=burst_factor if burst else 1.0,
-        burst_horizon=burst_horizon if burst else 0.0,
+        burst_factor=burst_factor,
+        burst_horizon=burst_horizon,
         bucket_capacity=bucket_capacity,
+        burst_start=max(tau_det - offset, 0.0),
     )
     return max(tau_det, offset + delay + t_collect)
 
@@ -440,11 +452,13 @@ def tau_rec_burst(
     burst_horizon: float,
     bucket_capacity: float,
     m_min: float = 0.0,
+    origin: LabelOrigin = LabelOrigin.CHANGE_POINT,
 ) -> float:
     """Recovery of ODU + budget burst (ARCHITECTURE.md §4.4, burst row).
 
-    ``tau_det + D + T_collect(k, H, C)``: the burst speeds up label
-    *collection*, never label *verification* (``D`` stays).
+    ``max(tau_det, o + D + T_collect(k, H, C))`` with the burst starting at
+    the alarm: it speeds up label *collection*, never label
+    *verification* (``D`` stays).
 
     Args:
         tau_det_unsup_s: Unsupervised detection delay, seconds.
@@ -456,6 +470,7 @@ def tau_rec_burst(
         burst_horizon: Maximum burst duration ``H``, seconds.
         bucket_capacity: Token-bucket cap ``C``, tokens.
         m_min: Policy minimum before retraining, labels.
+        origin: Which labelled flows the retraining may use.
 
     Returns:
         Seconds after the onset.
@@ -466,7 +481,7 @@ def tau_rec_burst(
         m,
         budget,
         rate,
-        origin=LabelOrigin.ALARM,
+        origin=origin,
         m_min=m_min,
         burst_factor=burst_factor,
         burst_horizon=burst_horizon,
@@ -665,7 +680,7 @@ def predict(inp: TheoryInputs) -> TheoryPrediction:
         inp.ks_persistence,
         inp.ks_c,
     )
-    common = {"m_min": inp.m_min}
+    m_min = inp.m_min
     if inp.delay_sigma > 0.0 and inp.delay > 0.0:
         floor = recovery_floor_lognormal(
             inp.delay,
@@ -696,8 +711,8 @@ def predict(inp: TheoryInputs) -> TheoryPrediction:
             inp.m_a,
             inp.budget,
             inp.rate,
-            origin=LabelOrigin.AFTER_ALARM_ARRIVALS,
-            **common,
+            origin=LabelOrigin.CHANGE_POINT,
+            m_min=m_min,
         ),
         "on_detect_unsup": tau_rec_on_detect(
             det_unsup,
@@ -705,8 +720,8 @@ def predict(inp: TheoryInputs) -> TheoryPrediction:
             inp.m_a,
             inp.budget,
             inp.rate,
-            origin=LabelOrigin.ALARM,
-            **common,
+            origin=LabelOrigin.CHANGE_POINT,
+            m_min=m_min,
         ),
         "budget_burst": tau_rec_burst(
             det_unsup,
@@ -717,7 +732,7 @@ def predict(inp: TheoryInputs) -> TheoryPrediction:
             burst_factor=inp.burst_factor,
             burst_horizon=inp.burst_horizon,
             bucket_capacity=inp.bucket_capacity,
-            **common,
+            m_min=m_min,
         ),
     }
     reg = {

@@ -318,13 +318,17 @@ $$
 \tau_{rec} = \max\big(\tau_{det},\; o + D + T_{collect}(m)\big)
 $$
 
-| Policy                                     | Label origin `o`                                       | Predicted recovery time                                                                                                                |
-| ------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Supervised on-detect reset (ODS)           | labels arriving after the alarm ($o = \tau_{det} - D$) | $\tau_{rec} \approx D + \frac{n^\*}{\rho B\lambda} + \frac{m_a}{B\lambda}$                                                             |
-| Unsupervised on-detect (ODU)               | flows after the alarm ($o = \tau_{det}$)               | $\tau_{rec} \approx \tau^{unsup}_{det} + D + \frac{m_a}{B\lambda}$ (to be fixed in T3.6 once the KS change-time estimate exists; OD-2) |
-| ODU + budget burst ×k for horizon H        | flows after the alarm                                  | $\tau_{rec} \approx \tau^{unsup}_{det} + D + T_{collect}(k, H, C)$; the gain over ODU is **at most $C/(B\lambda)$, whatever $k$**      |
-| Continuous online learning (ARF, no reset) | —                                                      | $\tau_{rec} \gtrsim D + \frac{m_a^{ARF}}{B\lambda}$ (ARF's internal detectors are also label-driven)                                   |
-| Periodic (period $T$)                      | —                                                      | $D + \frac{m_a}{B\lambda} + T/2$                                                                                                       |
+| Policy                                     | Label origin `o`                                            | Predicted recovery time                                                                                                                          |
+| ------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Supervised on-detect reset (ODS)           | flows after the change-point estimate ($o = 0$)             | $\tau_{rec} \approx \max\big(\tau^{sup}_{det},\; D + \frac{m_a}{B\lambda}\big)$ with $\tau^{sup}_{det} = D + \frac{n^\*}{\rho B\lambda}$         |
+| Unsupervised on-detect (ODU)               | flows after the change-point estimate ($o = 0$)             | $\tau_{rec} \approx \max\big(\tau^{unsup}_{det},\; D + \frac{m_a}{B\lambda}\big)$                                                                |
+| ODU + budget burst ×k for horizon H        | flows after the change-point estimate; burst from the alarm | $\tau_{rec} \approx \max\big(\tau^{unsup}_{det},\; D + T_{collect}(k, H, C)\big)$; the gain over ODU is **at most $C/(B\lambda)$, whatever $k$** |
+| Continuous online learning (ARF, no reset) | —                                                           | $\tau_{rec} \gtrsim D + \frac{m_a^{ARF}}{B\lambda}$ (ARF's internal detectors are also label-driven)                                             |
+| Periodic (period $T$)                      | —                                                           | $D + \frac{m_a}{B\lambda} + T/2$                                                                                                                 |
+
+Every detector reports the event time of the oldest observation in its
+triggering window as the change time, so the alarm policies use origin $o = 0$
+(OD-2, decided in T3.6; docs/theory.md §5.1, change C7).
 
 **Key insight:** a burst speeds up label **collection**, not label
 **verification**, and it can only spend the $C$ labels saved before the drift.
@@ -592,10 +596,12 @@ end: evaluator.finalize() → RunResult (Parquet + manifest)
 
 ### 7.4 Cross-check with River's built-in delayed evaluation
 
-River's `evaluate.progressive_val_score` supports a `delay` argument. For
-`B = 1` (every label returned) and constant `D`, the simulator's prequential
-metrics must match River's within numerical tolerance (integration test
-`test_parity_with_river_delay.py`). This independently validates the engine.
+River simulates delayed labels with `stream.simulate_qa` (the mechanism behind
+`evaluate.progressive_val_score(delay=…)`). For `B = 1` (every label returned),
+constant `D` and continuous learning, the engine's scores must equal those of a
+reference loop on `simulate_qa` (integration test
+`tests/integration/test_simulator.py`). They match **bit for bit** at `D` ∈ {0,
+7.5, 60} s, which independently validates the event order of §7.1.
 
 ---
 
@@ -606,7 +612,7 @@ metrics must match River's within numerical tolerance (integration test
 | Dataset                     | Source                                                                                                                                                                                                    | Period                                                      | Why it is used                                                        | Drift character                                |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
 | **CIC-IDS2017 (corrected)** | DistriNet / KU Leuven re-generation of the CIC dataset (Sharafaldin et al. 2018): WTMC 2021 corrections (Engelen et al.) refined in the **CNS 2022 release** (Liu et al. 2022), `CICIDS2017_improved.zip` | 5 working days, July 2017                                   | Known onset of each attack family, so detection delay is measurable   | Mixed drift: new families arrive on known days |
-| **Kyoto 2006+**             | Kyoto University honeypot data (Song et al. 2011), `new_data201704` release via the Kaggle mirror `harshwardhanbhangale/kyoto-2006` v1 (2006-11 → 2015-12, 2010 absent)                                                                                | Multi-year (MVP window: 2007-01 → 2009-12, 26.7 GB unpacked) | Natural, long-horizon drift; enables realistic delays (hours to days) | Virtual + prior drift, gradual and abrupt      |
+| **Kyoto 2006+**             | Kyoto University honeypot data (Song et al. 2011), `takakura.com/Kyoto_data/new_data201704/` (2006-11 → 2015-12 available)                                                                                | Multi-year (MVP window: 2007-01 → 2009-12, ≈ 3.9 GB zipped) | Natural, long-horizon drift; enables realistic delays (hours to days) | Virtual + prior drift, gradual and abrupt      |
 | **Synthetic (E0)**          | River generators + custom Gaussian generator                                                                                                                                                              | Configurable                                                | Exact control of $t_0$, $\Delta\varepsilon$, $\lambda$                | Abrupt, controlled                             |
 
 > **Never use the original, uncorrected CIC-IDS2017 CSVs.** Engelen et al.
@@ -734,9 +740,12 @@ counts are in `docs/data_cards/cicids2017.md`.
 
 Notes:
 
-- River consumes `dict` features and handles nominal features natively in
-  Hoeffding trees. scikit-learn gets an `OrdinalEncoder` fitted on the warm-up
-  slice (unknown categories → a reserved code).
+- River 0.27's native Hoeffding trees accept only numeric values and treat an
+  absent key as missing, so `arf` one-hot encodes string features **densely**
+  over a vocabulary learned on the warm-up slice (top 32 values per column;
+  others → all zeros). scikit-learn gets an ordinal encoder fitted on the
+  warm-up slice (unknown categories → a reserved code) and HGB's native
+  categorical support.
 - `arf` adapts internally even without an external detector. The `detector=none`
   arm therefore measures **ARF's own** label-driven adaptation, which is also
   subject to $D$.
@@ -745,13 +754,13 @@ Notes:
 
 ### 9.2 Drift detectors
 
-| ID             | Kind         | Input                                                  | Defaults                                                                       | Priority |
-| -------------- | ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------ | -------- |
-| `none`         | —            | —                                                      | —                                                                              | P0       |
-| `adwin`        | Supervised   | Error bits of **random-substream** labels              | `delta=0.002`, `clock=32`                                                      | P0       |
-| `ddm`          | Supervised   | Same                                                   | River `drift.binary.DDM` defaults                                              | P1       |
-| `ks_scores`    | Unsupervised | Model scores                                           | `w_ref=5000`, `w_test=1000`, `check_every=500`, `alpha=0.001`, `persistence=2` | P0       |
-| `mmd_features` | Unsupervised | Standardised features, random Fourier features (D=256) | permutation test, 200 perms, subsample 500                                     | P2       |
+| ID             | Kind         | Input                                                  | Defaults                                                                                            | Priority |
+| -------------- | ------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | -------- |
+| `none`         | —            | —                                                      | —                                                                                                   | P0       |
+| `adwin`        | Supervised   | Error bits of **random-substream** labels              | `delta=0.002`, `clock=32`                                                                           | P0       |
+| `ddm`          | Supervised   | Same                                                   | River `drift.binary.DDM` defaults                                                                   | P1       |
+| `ks_scores`    | Unsupervised | Model scores                                           | `w_ref=5000`, `w_test=1000`, `check_every=500`, `alpha=0.001`, `persistence=2`                      | P0       |
+| `mmd_features` | Unsupervised | Standardised features, random Fourier features (D=256) | permutation test, 200 perms, subsample 500, `alpha=0.01` (must be ≥ 1/(perms + 1)), `persistence=2` | P2       |
 
 The unsupervised reference window is **re-captured after every promotion**,
 because the score distribution depends on the model.
@@ -1220,18 +1229,18 @@ example).
 
 ### 15.4 Correctness safeguards (automated tests)
 
-| Safeguard          | Test                                                                                                                                         |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| No label leakage   | AST scan: only `evaluation/` and `oracle/` may access `Flow.y`; a runtime guard object raises if `y` is read elsewhere during the simulation |
-| Budget constraint  | Property test (Hypothesis): for random streams, labels spent ≤ $B \cdot i + C$ for every prefix                                              |
-| Delay causality    | No `DelayedLabel` is applied before `release_time` (property test)                                                                           |
-| Event ordering     | Ties resolved as specified in §7.1                                                                                                           |
-| Determinism        | The same config + seed gives byte-identical `summary.json` twice in a row                                                                    |
-| Parity with River  | `progressive_val_score(delay=D)` matches the engine at `B = 1`                                                                               |
-| ADWIN rule         | A Python port using `theory.adwin_replay.cut_threshold` fires on the same indices as River's ADWIN                                           |
-| Theory floor       | Property test: no policy formula in `theory.bounds` beats the recovery floor                                                                 |
-| Temporal integrity | ETL asserts monotonic `event_time`; no imputation statistic is computed from post-warm-up data                                               |
-| Feature leakage    | Kyoto ETL asserts that the detector-output columns and IPs are absent                                                                        |
+| Safeguard          | Test                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No label leakage   | AST scan: only `evaluation/` and `oracle/` open `allow_labels`; `Flow.y` raises `LabelLeakError` outside it, and a full simulation runs with the guard closed |
+| Budget constraint  | Property test (Hypothesis): for random streams, labels spent ≤ $B \cdot i + C$ for every prefix                                                               |
+| Delay causality    | No `DelayedLabel` is applied before `release_time` (property test)                                                                                            |
+| Event ordering     | Ties resolved as specified in §7.1                                                                                                                            |
+| Determinism        | The same config + seed gives byte-identical `summary.json` twice in a row                                                                                     |
+| Parity with River  | A reference loop on River's `simulate_qa` gives the engine's scores bit for bit at `B = 1`                                                                    |
+| ADWIN rule         | A Python port using `theory.adwin_replay.cut_threshold` fires on the same indices as River's ADWIN                                                            |
+| Theory floor       | Property test: no policy formula in `theory.bounds` beats the recovery floor                                                                                  |
+| Temporal integrity | ETL asserts monotonic `event_time`; no imputation statistic is computed from post-warm-up data                                                                |
+| Feature leakage    | Kyoto ETL asserts that the detector-output columns and IPs are absent                                                                                         |
 
 ### 15.5 Re-running everything
 

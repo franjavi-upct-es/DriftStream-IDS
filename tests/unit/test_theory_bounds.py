@@ -210,3 +210,60 @@ def test_lognormal_floor_edge_cases() -> None:
     assert math.isinf(recovery_floor_lognormal(1800, 1.0, 500, 0.0, LAM))
     with pytest.raises(ValueError, match="log-normal"):
         recovery_floor_lognormal(0, 1.0, 500, 0.01, LAM)
+
+
+def test_change_point_origin_with_burst_starting_at_alarm() -> None:
+    """OD-2: labels count from t0, the burst only from the alarm."""
+    lam, b = 100.0, 0.01  # base query rate: 1 label/s
+    # 300 labels; alarm at 100 s: 100 labels at base rate, then a 5x burst
+    # (5 labels/s) financed by C = 1000 tokens: 200 more labels in 40 s.
+    t = collection_time(
+        300,
+        b,
+        lam,
+        burst_factor=5,
+        burst_horizon=3600,
+        bucket_capacity=1000,
+        burst_start=100,
+    )
+    assert t == pytest.approx(140.0)
+    rec = tau_rec_burst(
+        100.0,
+        50.0,
+        300,
+        b,
+        lam,
+        burst_factor=5,
+        burst_horizon=3600,
+        bucket_capacity=1000,
+    )
+    assert rec == pytest.approx(190.0)  # max(100, 0 + 50 + 140)
+    # Without the burst the change-point origin needs 50 + 300 s.
+    assert tau_rec_on_detect(100.0, 50.0, 300, b, lam) == pytest.approx(350.0)
+    # Retraining never precedes the alarm.
+    assert tau_rec_on_detect(1000.0, 0.0, 10, b, lam) == pytest.approx(1000.0)
+
+
+def test_predict_uses_change_point_origin_for_alarm_policies() -> None:
+    inp = TheoryInputs(
+        delay=600.0,
+        budget=0.01,
+        rho=0.5,
+        rate=100.0,
+        eps0=0.05,
+        eps1=0.25,
+        m_a=300.0,
+        n_star=50.0,
+        ks_c=0.2,
+        m_min=0.0,
+    )
+    pred = predict(inp)
+    expected = tau_rec_on_detect(
+        pred.tau_det_sup,
+        600.0,
+        300.0,
+        0.01,
+        100.0,
+        origin=LabelOrigin.CHANGE_POINT,
+    )
+    assert pred.tau_rec["on_detect_sup"] == pytest.approx(expected)

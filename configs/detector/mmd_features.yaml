@@ -5,3 +5,6 @@ kind: unsupervised
 n_features: 256
 n_permutations: 200
 subsample: 500
+check_every: 500
+alpha: 0.01 # must be >= 1/(n_permutations+1); persistence 2
+persistence: 2 # => ~1e-4 false-alarm rate per check pair

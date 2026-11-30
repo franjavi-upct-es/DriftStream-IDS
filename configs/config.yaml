@@ -25,3 +25,8 @@ run:
     threshold: 0.5 # decision threshold on the attack score
     tick_seconds: 60 # policy tick period, seconds of event time
     log_every: 1000 # metric sampling period, flows
+    # auto: detector kind + learner pick the policy (PROJECT_STRUCTURE §5.3);
+    # explicit: use the `policy` group as given (E4).
+    policy_pairing: auto
+    gate: false # wrap retraining policies in the promotion gate
+    gate_spec: {} # GateSpec overrides when gate is true

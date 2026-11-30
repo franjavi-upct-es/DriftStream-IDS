@@ -12,3 +12,5 @@ attempted_policy: benign # benign | attack | drop (ablation A-ATT)
 dedup: true # exact duplicates within the same second
 min_family_flows: 1000 # per-onset eligibility (prereg §4.2, OD-4)
 onsets: data/processed/cicids2017/drift_onsets.json
+periodic_seconds: 3600 # periodic policy period under auto pairing
+m_min: 500 # labels after the change point before retraining
