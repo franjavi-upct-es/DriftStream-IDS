@@ -21,7 +21,6 @@ CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
 # Command paths from PROJECT_STRUCTURE.md §6, with the minimum arguments
 # each one needs to get past argument parsing.
 PLANNED_COMMANDS: list[list[str]] = [
-    ["analyze", "aggregate", "--experiment", "e1_cic_grid"],
     ["analyze", "hypotheses"],
     ["analyze", "figures"],
     ["analyze", "tables"],

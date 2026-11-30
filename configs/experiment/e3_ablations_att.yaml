@@ -1,0 +1,31 @@
+# @package _global_
+# configs/experiment/e3_ablations_att.yaml
+# E3 ablation A-ATT: attempted flows labelled as attacks. Reads the second
+# ETL output (make e3-att runs it first):
+#   driftstream data etl --dataset cic dataset.attempted_policy=attack \
+#     dataset.processed_dir=data/processed/cicids2017_att
+experiment: e3_ablations_att
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: batch
+    - override /hydra/launcher: joblib
+dataset:
+    attempted_policy: attack
+    processed_dir: data/processed/cicids2017_att
+    onsets: data/processed/cicids2017_att/drift_onsets.json
+injection:
+    family: DoS Hulk
+    prevalence: 0.05
+    t0_fraction: 0.3333
+oracle:
+    budget: 0.01
+    delay:
+        mean_seconds: 1800
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            detector: adwin,ks_scores
+            seed: range(0,5)

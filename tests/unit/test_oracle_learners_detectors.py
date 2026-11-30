@@ -245,3 +245,25 @@ def test_mmd_fires_on_feature_mean_shift() -> None:
 def test_mmd_rejects_unreachable_alpha() -> None:
     with pytest.raises(ValueError, match="n_permutations"):
         MMDFeatureDetector(("f_0",), np.random.default_rng(0), alpha=0.001)
+
+
+def test_best_split_finds_the_change() -> None:
+    from driftstream.detectors.base import best_split_index  # noqa: PLC0415
+
+    bits = _error_stream(400, 400, 0.05, 0.5, 3)
+    k = best_split_index(bits)
+    assert 360 <= k <= 440
+    assert best_split_index([1, 0, 1]) == 0  # too short to split
+
+
+def test_adwin_change_estimate_is_near_the_onset() -> None:
+    """Regression (E0 pilot): River's post-cut window started far too early."""
+    det = ADWINDetector()
+    errs = _error_stream(3_000, 1_000, 0.05, 0.25, 4)
+    alarm = None
+    for i, e in enumerate(errs):
+        alarm = det.update_label(_lab(i, float(i), e)) or alarm
+        if alarm:
+            break
+    assert alarm is not None
+    assert abs(alarm.estimated_change_time - 3_000) < 150

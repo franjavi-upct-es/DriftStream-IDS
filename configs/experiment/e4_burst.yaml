@@ -1,0 +1,29 @@
+# @package _global_
+# configs/experiment/e4_burst.yaml
+# E4b: budget burst after KS detection (H4 b). OD-1 option (b): the bucket
+# capacity C is a factor, because the burst gain is bounded by C/(B lambda)
+# whatever k (theory.md §5.3). The D sweep tests that the gain does not
+# depend on D. Learner batch, as in E0: ARF's online learning moves its
+# score distribution and makes the KS alarms repeat (lab notebook
+# 2026-11-25). Baseline (same cells without burst): e4_burst_baseline.yaml.
+experiment: e4_burst
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: batch
+    - override /detector: ks_scores
+    - override /policy: budget_burst
+    - override /hydra/launcher: joblib
+run:
+    policy_pairing: explicit
+oracle:
+    budget: 0.01
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            policy.factor: 2,5,10
+            oracle.bucket_capacity: 50,500,5000
+            oracle.delay.mean_seconds: 300,1800,7200
+            seed: range(0,10)

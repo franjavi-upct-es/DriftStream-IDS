@@ -18,6 +18,37 @@ Entry format:
 
 ---
 
+## 2026-11-25 — Phase 4: the E0 pilot fixed four things before the freeze
+
+- **Context:** T4.1/T4.2 pilot on 2 cores; `/tmp` outputs, not kept; numbers in
+  `docs/experiment_cards/e0.md`.
+- **Observation 1 (learner):** with ARF, ADWIN detection was _faster_ at D =
+  1,000 s than at D = 0 (1,916 vs 2,902 s): ARF learns online, so the error jump
+  decays before detection; KS raised 6 alarms before t₀ and ODU never retrained
+  (each alarm moved the change estimate forward). With the batch learner
+  detection shifted by exactly D (2,237 → 3,237 s).
+- **Observation 2 (generator):** the oracle's macro-F1 also fell from 0.95 to
+  0.80 after the shift: the Gaussian drift increased the class overlap
+  (post-drift Bayes error ≈ 0.19 for Δε = 0.2). Only ≈ 0.06 of the jump was
+  recoverable, inside the noise of the windowed F1.
+- **Observation 3 (metric):** every run "recovered" at t₀ + 10 s, because both
+  windows are still pre-drift right after the onset.
+- **Observation 4 (change estimate):** ODS retrained at the alarm in every run
+  (τ_rec ≈ τ_det + 90 s instead of the predicted 5,000 s at B = 1 %). ADWIN's
+  post-cut window began 1,500–6,600 s before t₀, so ≥ 500 labels "since the
+  change" were already buffered, most of them pre-drift.
+- **Observation 5 (SEA):** the SEA control had never run: wrong module
+  (`river.synth`), `ConceptDriftStream(width=1)` overflows, and the rule
+  orientation was inverted.
+- **Interpretation:** (1) ARF violates A1; it stays in E1/E4 as a finding
+  (relevant to the essay: an online learner that "adapts" also hides the drift
+  from its own supervised detector). (2)–(4) were design or code errors that
+  would have made E0 uninformative; all fixed before the freeze (decision log).
+  After the fixes every E0 criterion passes on the pilot, with prediction errors
+  of 2–12 %.
+- **Action:** full E0 on the laptop; freeze the pre-registration if the full run
+  confirms (T4.2); OD-1 (b) adopted pending confirmation.
+
 ## 2026-11-25 — Phase 3: the simulator meets River (and three silent bugs)
 
 - **Context:** T3.1–T3.15; `simulate/`, `detectors/`, `learners/arf.py`; smoke

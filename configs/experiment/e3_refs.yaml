@@ -1,0 +1,21 @@
+# @package _global_
+# configs/experiment/e3_refs.yaml
+# Oracle references for E3 (one per prevalence and seed; same injection).
+experiment: e3_refs
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: oracle
+    - override /detector: none
+    - override /hydra/launcher: joblib
+injection:
+    family: DoS Hulk
+    prevalence: 0.05
+    t0_fraction: 0.3333
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            injection.prevalence: 0.01,0.05,0.2
+            seed: range(0,5)

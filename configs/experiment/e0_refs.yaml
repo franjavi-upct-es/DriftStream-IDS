@@ -1,0 +1,22 @@
+# @package _global_
+# configs/experiment/e0_refs.yaml
+# Oracle references for E0 (D = 0, B = 1, continuous ARF): recovery time
+# and regret pair every E0 run with the oracle of the same stream and seed.
+# Evaluation settings must match e0_theory.yaml (aligned samples).
+experiment: e0_refs
+defaults:
+    - override /dataset: synth_gaussian
+    - override /learner: oracle
+    - override /detector: none
+    - override /hydra/launcher: joblib
+evaluation:
+    window: 1000
+    sample_every: 100
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            dataset.target_delta_eps: 0.1,0.2,0.3
+            seed: range(0,10)

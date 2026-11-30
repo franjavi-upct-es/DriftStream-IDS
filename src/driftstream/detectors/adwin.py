@@ -12,7 +12,7 @@ from __future__ import annotations
 from river import drift
 
 from driftstream.core.types import DelayedLabel, DriftAlarm
-from driftstream.detectors.base import LabelDetector
+from driftstream.detectors.base import LabelDetector, best_split_index
 
 __all__ = ["ADWINDetector"]
 
@@ -58,23 +58,25 @@ class ADWINDetector(LabelDetector):
             grace_period=int(p["grace_period"]),
         )
         self._times: list[float] = []
+        self._bits: list[int] = []
         self.n_updates = 0
 
     def update_label(self, lab: DelayedLabel) -> DriftAlarm | None:
         """Feed one random-substream error bit."""
         if not self.usable(lab):
             return None
-        if self._adwin.drift_detected:
-            self._times = []  # River resets its window on this update
         self._adwin.update(lab.error)
         self._times.append(lab.event_time)
+        self._bits.append(int(lab.error))
         self.n_updates += 1
         if not self._adwin.drift_detected:
             return None
-        width = max(1, int(self._adwin.width))
-        start = (
-            self._times[-width] if width <= len(self._times) else self._times[0]
-        )
+        # Change time: maximum-likelihood split of the error bits seen since
+        # the last alarm/reset (detectors/base.py). Afterwards keep only the
+        # new segment, like ADWIN keeps only its newer sub-window.
+        k = best_split_index(self._bits)
+        start = self._times[k]
+        self._times, self._bits = self._times[k:], self._bits[k:]
         return DriftAlarm(
             self.name,
             "supervised",

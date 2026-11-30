@@ -1,17 +1,29 @@
 # @package _global_
 # configs/experiment/e0_theory.yaml
-# E0: theory validation on synthetic streams (ARCHITECTURE.md §11.2).
+# E0: theory validation on the synthetic Gaussian stream (ARCHITECTURE.md
+# §11.2). Controls (SEA, stationary) are in e0_controls.yaml and the
+# oracle references in e0_refs.yaml; run all three (make e0).
+#
+# Pilot-informed choices (lab notebook 2026-11-25, before the freeze):
+# - learner=batch: a model whose error stays at eps1 until it is retrained
+#   (assumption A1). ARF keeps learning online, which erodes the error jump
+#   before detection and moves the score distribution (KS false alarms).
+# - evaluation window 1,000 flows sampled every 100: at lambda = 10 the
+#   default 10,000-flow window would add up to 1,000 s of lag to tau_rec.
 experiment: e0_theory
 defaults:
     - override /dataset: synth_gaussian
+    - override /learner: batch
     - override /hydra/launcher: joblib
+evaluation:
+    window: 1000
+    sample_every: 100
 hydra:
     mode: MULTIRUN
     launcher:
         n_jobs: 16 # 20-core laptop; headroom for OS and Docker
     sweeper:
         params:
-            dataset: synth_gaussian,synth_sea
             oracle.delay.mean_seconds: 0,250,500,1000,2000,4000
             oracle.budget: 0.005,0.01,0.02,0.05
             dataset.target_delta_eps: 0.1,0.2,0.3
@@ -19,17 +31,5 @@ hydra:
             selector.rho: 0.25,0.5,1.0
             seed: range(0,10)
 
-# Exploratory sensitivity analysis (ROADMAP T1.5, preregistration §8).
-# Not part of the main sweep: the runner expands it on the base cell,
-# varying one parameter at a time (T4.7).
-sensitivity:
-    base:
-        dataset: synth_gaussian
-        target_delta_eps: 0.2
-        budget: 0.01
-        rho: 0.5
-        delays_seconds: [0, 1000, 4000]
-        seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    vary:
-        detector.delta: [0.0002, 0.002, 0.02] # ADWIN, main default 0.002
-        detector.w_test: [500, 1000, 2000] # KS, main default 1000
+# Exploratory sensitivity analysis (ROADMAP T4.7, preregistration §8):
+# expanded by `driftstream run experiment=e0_sensitivity`.

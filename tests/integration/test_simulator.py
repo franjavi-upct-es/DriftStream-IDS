@@ -102,15 +102,15 @@ def _calls_allow_labels(path: Path) -> bool:
 
 
 def test_only_oracle_and_evaluator_open_labels() -> None:
-    allowed = {
-        SRC / "core" / "guards.py",
-        SRC / "oracle" / "label_oracle.py",
-        SRC / "evaluation" / "prequential.py",
-    }
+    # The rule is per package (ARCHITECTURE.md §3.2): only oracle/ and
+    # evaluation/ (plus the guard itself) may open the label scope.
+    allowed_dirs = {SRC / "oracle", SRC / "evaluation"}
     offenders = [
         str(p.relative_to(SRC))
         for p in SRC.rglob("*.py")
-        if p not in allowed and _calls_allow_labels(p)
+        if p.parent not in allowed_dirs
+        and p != SRC / "core" / "guards.py"
+        and _calls_allow_labels(p)
     ]
     # ETL/analysis read the label column directly (no Flow objects): they
     # never call allow_labels either, which is what this asserts.

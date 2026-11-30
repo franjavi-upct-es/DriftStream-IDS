@@ -287,3 +287,33 @@ def test_gaussian_stream_shape_and_meta(tmp_path: Path) -> None:
     assert times == sorted(times)
     assert stream.meta["n_pre_flows"] == 800
     assert stream.onsets[0][1] == stream.meta["t0"]
+
+
+def test_sea_stream_is_a_pure_label_drift() -> None:
+    """SEA: same P(x), new threshold (H2 control); Δε measured, > 0."""
+    from driftstream.data.synthetic import sea_stream  # noqa: PLC0415
+
+    stream = sea_stream(
+        n_samples=20_000,
+        n_warm=2_000,
+        t0_index=10_000,
+        rate=10.0,
+        rng=np.random.default_rng(0),
+    )
+    assert stream.meta["eps0"] == 0.0  # the pre-drift rule is exact
+    assert 0.03 < stream.meta["delta_eps"] < 0.15
+    flows = list(stream.flows)
+    assert len(flows) == 18_000
+    pre = np.array([f.x["f_0"] for f in flows[:8_000]])
+    post = np.array([f.x["f_0"] for f in flows[8_000:]])
+    assert abs(pre.mean() - post.mean()) < 0.2
+
+
+def test_gaussian_drift_keeps_bayes_error() -> None:
+    """The f_1 offset keeps the class separation (whole Δε recoverable)."""
+    from driftstream.data.synthetic import recoverable_offset  # noqa: PLC0415
+
+    a, s = gaussian_shift_parameters(0.05, 0.2)
+    b = recoverable_offset(a, s)
+    assert np.hypot(a - s + a, b) == pytest.approx(2 * a)
+    assert recoverable_offset(a, 0.0) == 0.0  # Δε = 0: stationary

@@ -1,0 +1,28 @@
+# @package _global_
+# configs/experiment/e3_ablations.yaml
+# E3 ablations on the base cell (D = 30 min, B = 1 %, pi = 5 %):
+# - A-FEAT: features=strict (port/protocol shortcuts removed);
+# - A-ATT (attempted flows labelled as attacks) is e3_ablations_att.yaml;
+#   `make e3-att` runs its second ETL first.
+experiment: e3_ablations
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: batch
+    - override /hydra/launcher: joblib
+injection:
+    family: DoS Hulk
+    prevalence: 0.05
+    t0_fraction: 0.3333
+oracle:
+    budget: 0.01
+    delay:
+        mean_seconds: 1800
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            features: default,strict
+            detector: adwin,ks_scores
+            seed: range(0,5)

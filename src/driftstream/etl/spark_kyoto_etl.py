@@ -2,11 +2,9 @@
 """Kyoto 2006+ daily text files → canonical Parquet, with PySpark (T2.4).
 
 Input format (``BenchmarkData-Description-New.pdf``, new_data201704
-release, obtained from its Kaggle mirror, see
-:mod:`driftstream.data.download`): tab-separated text, one file per
-day (``YYYYMMDD.txt``), 24 columns in the order of
-:data:`KYOTO_COLUMNS`. ``Label`` is ``1`` (normal), ``-1`` (known
-attack) or ``-2`` (unknown attack). IP addresses
+release): tab-separated text, one file per day (``YYYYMMDD.txt``), 24
+columns in the order of :data:`KYOTO_COLUMNS`. ``Label`` is ``1``
+(normal), ``-1`` (known attack) or ``-2`` (unknown attack). IP addresses
 are sanitised IPv6 addresses whose mapping is consistent within a month
 only.
 

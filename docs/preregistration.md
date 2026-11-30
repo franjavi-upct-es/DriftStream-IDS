@@ -2,12 +2,12 @@
 
 # Pre-registration — DriftStream-IDS
 
-| Field           | Value                                                                                |
-| --------------- | ------------------------------------------------------------------------------------ |
-| Status          | **DRAFT v0.2** (2026-11-25) — not frozen                                             |
-| Freeze point    | Milestone M3, git tag `prereg-v1` (after E0, before E1/E2; ROADMAP T4.2)             |
-| Sources         | `ARCHITECTURE.md` §2.3, §10, §11, §12; `docs/theory.md` (formulas and changes C1–C6) |
-| Before freezing | Resolve the open decisions in §9; replace every _[confirm]_ tag                      |
+| Field           | Value                                                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Status          | **DRAFT v0.3** (2026-11-25, E0-pilot informed) — not frozen                                                             |
+| Freeze point    | Milestone M3, git tag `prereg-v1` (after E0, before E1/E2; ROADMAP T4.2)                                                |
+| Sources         | `ARCHITECTURE.md` §2.3, §10, §11, §12; `docs/theory.md` (formulas and changes C1–C8)                                    |
+| Before freezing | Run the full E0 (`make e0`), check it against §2 (E0 parts) and §9; replace every _[confirm]_ tag; then tag `prereg-v1` |
 
 > **Rule (ADR-012):** once tagged `prereg-v1`, §1–§8 are not edited. Any change
 > is recorded in **Deviations** with a date, a reason and its expected effect on
@@ -99,15 +99,15 @@ of random labels. No confirmatory claim.
 Definitions follow `ARCHITECTURE.md` §10.2; the parameters here are part of the
 pre-registration.
 
-| Metric                  | Definition                                                                                                                   | Parameters                                                                                  |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Windowed macro-F1       | Over the last `w_eval` predictions, sampled every `sample_every` flows                                                       | `w_eval = 10,000`; `sample_every = 1,000`                                                   |
-| Detection delay `τ_det` | First alarm in `[t0, t0 + H_match]` minus `t0`; censored if none                                                             | `H_match` = time to the next onset, capped at 24 h (CIC) / 7 d (Kyoto) / end of stream (E0) |
-| Detection rate          | Share of eligible onsets detected within `H_match`                                                                           | —                                                                                           |
-| False-alarm rate        | Unmatched alarms per 24 h of event time                                                                                      | —                                                                                           |
-| Recovery time `τ_rec`   | First `t > t0` after which windowed macro-F1 ≥ (1 − κ) · oracle macro-F1 for `w_stab` consecutive samples; censored if never | `κ = 0.05`, `w_stab = 5`                                                                    |
-| Regret `R_1000`         | `Σ (ℓ_i − ℓ_i^oracle)` paired by `flow_id` with the oracle run of the same seed, per 1,000 streamed flows                    | Oracle = `arf`, `D = 0`, `B = 1`                                                            |
-| `m_a`                   | Labels needed to re-attain oracle-level error, per (dataset, learner, onset)                                                 | Estimated as in §4.3                                                                        |
+| Metric                  | Definition                                                                                                                                                                                                          | Parameters                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Windowed macro-F1       | Over the last `w_eval` predictions, sampled every `sample_every` flows                                                                                                                                              | `w_eval = 10,000`; `sample_every = 1,000`                                                   |
+| Detection delay `τ_det` | First alarm in `[t0, t0 + H_match]` minus `t0`; censored if none                                                                                                                                                    | `H_match` = time to the next onset, capped at 24 h (CIC) / 7 d (Kyoto) / end of stream (E0) |
+| Detection rate          | Share of eligible onsets detected within `H_match`                                                                                                                                                                  | —                                                                                           |
+| False-alarm rate        | Unmatched alarms per 24 h of event time                                                                                                                                                                             | —                                                                                           |
+| Recovery time `τ_rec`   | Start of the first run of `w_stab` consecutive samples with windowed macro-F1 ≥ (1 − κ) · oracle macro-F1, searched **after the first sample that violates the criterion** (0 if it never fails); censored if never | `κ = 0.05`, `w_stab = 5`; E0 uses `w_eval = 1,000`, `sample_every = 100` (see §7)           |
+| Regret `R_1000`         | `Σ (ℓ_i − ℓ_i^oracle)` paired by `flow_id` with the oracle run of the same seed, per 1,000 streamed flows                                                                                                           | Oracle = `arf`, `D = 0`, `B = 1`                                                            |
+| `m_a`                   | Labels needed to re-attain oracle-level error, per (dataset, learner, onset)                                                                                                                                        | Estimated as in §4.3                                                                        |
 
 ## 4. Data, onsets and exclusions
 
@@ -137,11 +137,23 @@ pre-registration.
 
 ### 4.3 Estimating `m_a`
 
-- `continuous` (ARF): `m_a = λ · τ_rec` of the same learner under `D = 0`,
-  `B = 1` (every flow labelled immediately), per onset.
-- Retrain policies (`batch`, ODS/ODU): calibration sweep of the retraining set
-  size `m ∈ {100, 200, 500, 1,000, 2,000}` under `D = 0`, `B = 1`; `m_a` =
-  smallest `m` whose retrain meets the recovery criterion of §3.
+Implemented by `driftstream calibrate` (`simulate/calibration.py`), per
+(dataset, Δε, features, learner) cell and onset; medians over seeds:
+
+- Retrain policies (`batch`, ODS/ODU, and ARF when retrained): calibration sweep
+  of the retraining-set size `m ∈ {100, 200, 500, 1,000, 2,000}` under `D = 0`,
+  `B = 1`. Each candidate is fitted on the first `m` post-onset labels and
+  scored on a held-out block of the next 10,000 post-onset flows; `m_a` is the
+  smallest `m` whose macro-F1 is ≥ (1 − κ) times that of a **saturated**
+  candidate fitted on `m_ref = 5,000` labels (the "oracle level" of §3 for a
+  retrain). If none passes, `m_a = m_ref` (censored). On the E0 pilot the batch
+  learner reaches the level at `m = 100` already (`m_a ≤ 100`).
+- `continuous` (ARF): post-onset labels after which a copy of the production
+  model, learning every label at once (`D = 0`, `B = 1`), stays within (1 − κ)
+  of the saturated level (200-flow window, first stable run after the first
+  violation; the count is the window start).
+- The same run measures `eps0`, `eps1` and the KS distance of the frozen
+  pre-drift model, which feed `n*` and `c_KS`.
 - `m_a` is estimated on seeds 100–104, disjoint from the analysis seeds (§5), so
   that the floor is not fitted to the runs it judges.
 
@@ -182,13 +194,13 @@ excluded for their values. The number of re-runs is reported.
 
 ## 7. Experiments and factor levels (summary)
 
-| Exp. | Factors                                                                                                                                 | Seeds              |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| E0   | Gaussian + SEA; `D` ∈ {0, 250, 500, 1000, 2000, 4000} s; `B` ∈ {0.5, 1, 2, 5} %; `ρ` ∈ {0.25, 0.5, 1}; `Δε` ∈ {0.1, 0.2, 0.3}; `λ = 10` | 0–9                |
-| E1   | `D` ∈ {0, 5 min, 30 min, 2 h} (+ log-normal at 30 min); `B` ∈ {0.1, 1, 5} % (+ 100 % ref.); selector × detector × learner               | 0–4 (0–9 headline) |
-| E2   | As E1 with `D` ∈ {0, 1 h, 1 day, 7 days} (+ log-normal at 1 day); periodic T = 7 days                                                   | 0–4                |
-| E3   | CIC benign + one held-out family at prevalence `π` ∈ {1, 5, 20} %; `D × B` as E1; `adwin`, `ks_scores`; ablations A-ATT, A-FEAT         | 0–4                |
-| E4   | `D` = 30 min (CIC), `B = 1 %`; policy arms; burst `k` ∈ {2, 5, 10}; ± gate; **capacity `C` per OD-1**; `D` sweep for burst              | 0–9                |
+| Exp. | Factors                                                                                                                                                                                                                                                                                                   | Seeds              |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| E0   | Gaussian (`batch` learner, ODS/ODU): `D` ∈ {0, 250, 500, 1000, 2000, 4000} s; `B` ∈ {0.5, 1, 2, 5} %; `ρ` ∈ {0.25, 0.5, 1}; `Δε` ∈ {0.1, 0.2, 0.3}; `λ = 10`; `w_eval = 1,000`. Controls: SEA and a stationary Gaussian stream (`D` ∈ {0, 1000, 4000}, `B` ∈ {1, 5} %). Oracle references per Δε and seed | 0–9                |
+| E1   | `D` ∈ {0, 5 min, 30 min, 2 h} (+ log-normal at 30 min); `B` ∈ {0.1, 1, 5} % (+ 100 % ref.); selector × detector × learner                                                                                                                                                                                 | 0–4 (0–9 headline) |
+| E2   | As E1 with `D` ∈ {0, 1 h, 1 day, 7 days} (+ log-normal at 1 day); periodic T = 7 days                                                                                                                                                                                                                     | 0–4                |
+| E3   | CIC benign + held-out family **DoS Hulk** from `t0` (one third into the streaming phase) at prevalence `π` ∈ {1, 5, 20} %; `D × B` as E1; `adwin`, `ks_scores`; `batch` learner; ablations A-ATT, A-FEAT on the base cell                                                                                 | 0–4                |
+| E4   | (a) `D` = 30 min, `B` = 1 %: continuous, periodic, ODS, ODU × learner {arf, batch} × gate {off, on} (13 valid arms); (b) burst (`batch`, KS): `k` ∈ {2, 5, 10} × **`C` ∈ {50, 500, 5,000}** × `D` ∈ {5 min, 30 min, 2 h}, with an ODU baseline on the same (`C`, `D`) cells                               | 0–9                |
 
 Full definitions: `ARCHITECTURE.md` §11 and `configs/experiment/`.
 
@@ -208,12 +220,12 @@ node).
 
 ## 9. Open decisions (resolve before the freeze)
 
-| ID       | Decision                                                                                                                                                           | Options                                                                                                                      | Proposal                                                                                                                                                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **OD-1** | Token-bucket capacity `C` in the E4 burst arms. `theory.md` §5.3: the burst gain is at most `C/(Bλ)`, independent of `k`; with `C = 50` it is ≈ 10 % of `m_a/(Bλ)` | (a) keep `C = 50` (burst arm ≈ null by design); (b) add `C` ∈ {50, 500, 5,000} as an E4 factor; (c) size `C = (k − 1)·B·λ·H` | **(b)**: it tests the bound directly and keeps the prefix guarantee explicit                                                                                                                                                                    |
-| OD-2     | Label origin of ODU retraining                                                                                                                                     | Change-point estimate of the KS detector vs. alarm time                                                                      | **Resolved (T3.6, 2026-11-25):** change-point estimate (`CHANGE_POINT`) for ODS, ODU and burst; every detector reports the oldest observation of its triggering window (theory.md §5.1, C7)                                                     |
-| OD-3     | Equivalence margins for H2 and H4(b)                                                                                                                               | Values in §2                                                                                                                 | Check the achievable precision on E0 pilots before freezing                                                                                                                                                                                     |
-| OD-4     | Minimum family size for per-onset analysis                                                                                                                         | 1,000 flows, counted on the **full** data or after the subsample                                                             | Authors' counts (data card): 7 eligible streaming-phase onsets on the full data, 5 at a 25 % subsample (DoS Slowloris, DoS Slowhttptest drop out). Proposal: count on the full data, independent of the subsample; confirm after T2.5 and T3.12 |
+| ID       | Decision                                                                                                                                                           | Options                                                                                                                      | Proposal                                                                                                                                                                                                                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **OD-1** | Token-bucket capacity `C` in the E4 burst arms. `theory.md` §5.3: the burst gain is at most `C/(Bλ)`, independent of `k`; with `C = 50` it is ≈ 10 % of `m_a/(Bλ)` | (a) keep `C = 50` (burst arm ≈ null by design); (b) add `C` ∈ {50, 500, 5,000} as an E4 factor; (c) size `C = (k − 1)·B·λ·H` | **(b), adopted by default on 2026-11-25** (configured in `e4_burst.yaml`; to be confirmed by the author before the freeze)                                                                                                                                                                          |
+| OD-2     | Label origin of ODU retraining                                                                                                                                     | Change-point estimate of the KS detector vs. alarm time                                                                      | **Resolved (T3.6, 2026-11-25):** change-point estimate (`CHANGE_POINT`) for ODS, ODU and burst; every detector reports the oldest observation of its triggering window (theory.md §5.1, C7)                                                                                                         |
+| OD-3     | Equivalence margins for H2 and H4(b)                                                                                                                               | Values in §2                                                                                                                 | E0 pilot: with paired seeds the KS detection time is _identical_ across `D` and `B` (it is label-free and precedes any retrain), so the H2 slopes are 0 with CI half-widths < 1e-15; the H2 margins are kept. H4(b) precision needs E4 (CIC) and is checked on the first E4 seeds before the freeze |
+| OD-4     | Minimum family size for per-onset analysis                                                                                                                         | 1,000 flows, counted on the **full** data or after the subsample                                                             | Authors' counts (data card): 7 eligible streaming-phase onsets on the full data, 5 at a 25 % subsample (DoS Slowloris, DoS Slowhttptest drop out). Proposal: count on the full data, independent of the subsample; confirm after T2.5 and T3.12                                                     |
 
 ## Deviations
 

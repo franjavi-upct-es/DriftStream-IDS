@@ -1,0 +1,23 @@
+# @package _global_
+# configs/experiment/e1_lognormal.yaml
+# E1 robustness variant: log-normal delays with mean D = 30 min (sigma 1),
+# judged against the log-normal expected floor (preregistration §2, H3).
+experiment: e1_lognormal
+defaults:
+    - override /dataset: cicids2017
+    - override /oracle: lognormal
+    - override /hydra/launcher: joblib
+oracle:
+    delay:
+        mean_seconds: 1800
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            oracle.budget: 0.001,0.01,0.05
+            selector: random,hybrid
+            detector: none,adwin,ks_scores
+            learner: arf,batch
+            seed: range(0,5)

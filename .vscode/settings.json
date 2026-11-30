@@ -1,4 +1,9 @@
 {
     "python.terminal.useEnvFile": true,
-    "cSpell.language": "en,en-GB"
+    "cSpell.language": "en,en-GB",
+    "python.testing.pytestArgs": [
+        "tests"
+    ],
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestEnabled": true
 }

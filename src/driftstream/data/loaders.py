@@ -143,6 +143,7 @@ def load_stream(
     categorical: Sequence[str] = (),
     keep: Callable[[NDArray[np.int64]], NDArray[np.bool_]] | None = None,
     onsets: Sequence[tuple[str, float]] = (),
+    transform: Callable[..., Any] | None = None,
 ) -> StreamData:
     """Load a processed dataset as warm-up data plus a flow iterator.
 
@@ -154,6 +155,10 @@ def load_stream(
         categorical: Categorical features of the chosen profile.
         keep: Optional ``flow_id`` → keep mask (load-time subsample).
         onsets: Known onsets in the streaming phase.
+        transform: Optional ``(warm, stream) -> (warm, stream, onsets,
+            meta)`` applied after the split (E3 injection,
+            :mod:`driftstream.data.injection`); its onsets replace
+            ``onsets``.
 
     Returns:
         The stream; the flow iterator is lazy.
@@ -171,6 +176,10 @@ def load_stream(
         frame.loc[warm],
         frame.loc[~warm].reset_index(drop=True),
     )
+    extra: dict[str, Any] = {}
+    if transform is not None:
+        warm_df, stream_df, new_onsets, extra = transform(warm_df, stream_df)
+        onsets = new_onsets
     span = float(
         stream_df["event_time"].iloc[-1] - stream_df["event_time"].iloc[0]
     )
@@ -183,10 +192,11 @@ def load_stream(
         categorical=tuple(categorical),
         onsets=list(onsets),
         meta={
-            "n_warm": int(warm.sum()),
+            "n_warm": len(warm_df),
             "n_stream": len(stream_df),
             "rate": len(stream_df) / span if span > 0 else float("nan"),
             "stream_start": float(stream_df["event_time"].iloc[0]),
             "stream_end": float(stream_df["event_time"].iloc[-1]),
+            **extra,
         },
     )

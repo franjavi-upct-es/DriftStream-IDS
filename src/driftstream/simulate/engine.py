@@ -209,7 +209,7 @@ class Engine:
         """
         self.registry.register(ModelRecord(1, float("-inf"), None, 0))
         unsup = [d for d in self.detectors if d.kind == "unsupervised"]
-        feat_dets = [d for d in unsup if getattr(d, "uses_fetures", False)]
+        feat_dets = [d for d in unsup if getattr(d, "uses_features", False)]
         pred_dets = [d for d in unsup if not getattr(d, "uses_features", False)]
         n = 0
         start = time.perf_counter()
@@ -417,9 +417,9 @@ class Engine:
         info = {
             "holdout": n_hold,
             "candidate_f1": cf1,
-            "champio_f1": hf1,
+            "champion_f1": hf1,
             "candidate_fpr": cfpr,
-            "champio_fpr": hfpr,
+            "champion_fpr": hfpr,
         }
         ok = cf1 >= hf1 - spec.epsilon_gate and cfpr <= hfpr + spec.fpr_slack
         return ("promote" if ok else "reject"), info, candidate

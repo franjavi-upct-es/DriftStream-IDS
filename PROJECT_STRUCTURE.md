@@ -127,11 +127,24 @@ driftstream-ids/
 │   ├── evaluation/
 │   │   └── default.yaml
 │   ├── experiment/                   # `# @package _global_` on line 1, path on line 2
-│   │   ├── e0_theory.yaml
+│   │   ├── e0_theory.yaml            # E0 main grid (Gaussian, batch)
+│   │   ├── e0_controls.yaml          # SEA + stationary controls
+│   │   ├── e0_refs.yaml              # oracle references
+│   │   ├── e0_sensitivity.yaml       # ADWIN delta / KS w_test (T4.7)
 │   │   ├── e1_cic_grid.yaml
+│   │   ├── e1_refs.yaml              # oracle + static, seeds 0-9 (E1, E4)
+│   │   ├── e1_headline.yaml          # seeds 5-9 for the adwin cells
+│   │   ├── e1_lognormal.yaml
 │   │   ├── e2_kyoto_grid.yaml
+│   │   ├── e2_refs.yaml
+│   │   ├── e2_lognormal.yaml
 │   │   ├── e3_injected.yaml
-│   │   ├── e4_policies.yaml
+│   │   ├── e3_refs.yaml
+│   │   ├── e3_ablations.yaml         # A-FEAT
+│   │   ├── e3_ablations_att.yaml     # A-ATT (second ETL)
+│   │   ├── e4_policies.yaml          # E4a: 13 valid arms
+│   │   ├── e4_burst.yaml             # E4b: k x C x D (OD-1 b)
+│   │   ├── e4_burst_baseline.yaml    # E4b: ODU on the same cells
 │   │   ├── e5_parity_cic.yaml
 │   │   ├── e5_parity_kyoto.yaml
 │   │   └── e6_throughput.yaml
@@ -188,7 +201,8 @@ driftstream-ids/
 │       │   ├── features.py           # Feature profiles, encoders fitted on warm-up
 │       │   ├── splits.py             # Warm-up / streaming split per dataset
 │       │   ├── subsample.py          # Deterministic hash-based subsampling
-│       │   └── synthetic.py          # Gaussian shift stream; SEA wrapper
+│       │   ├── injection.py          # E3: held-out family spliced in at prevalence π
+│       │   └── synthetic.py          # Recoverable Gaussian shift; SEA switch
 │       │
 │       ├── etl/
 │       │   ├── cicids2017.py         # pandas ETL (UTC, labels, dedup, onsets)
@@ -231,10 +245,11 @@ driftstream-ids/
 │       │   └── gate.py               # Promotion gate wrapper
 │       │
 │       ├── simulate/
-│       │   ├── events.py             # LabelRelease, PolicyTick, FlowArrival
-│       │   ├── engine.py             # Discrete-event loop (ARCHITECTURE §7)
-│       │   ├── builder.py            # Config → wired components
-│       │   └── runner.py             # Run one config+seed; skip if done
+│       │   ├── events.py             # Event kinds and their order at equal time
+│       │   ├── engine.py             # Discrete-event loop + action interpreter (§7)
+│       │   ├── builder.py            # Config → wired components; policy pairing
+│       │   ├── calibration.py        # eps0/eps1/KS distance/m_a on held-out seeds
+│       │   └── runner.py             # Run one config+seed; sweeps; skip if done
 │       │
 │       ├── evaluation/
 │       │   ├── prequential.py        # Windowed / faded metrics
@@ -242,6 +257,7 @@ driftstream-ids/
 │       │   ├── onsets.py             # Detection delay, detection rate, false alarms
 │       │   ├── recovery.py           # Recovery time (with censoring)
 │       │   ├── regret.py             # Paired regret vs. oracle run
+│       │   ├── calibration.py        # Label-reading measurements for calibration
 │       │   └── writer.py             # Columnar run outputs + manifest
 │       │
 │       ├── theory/
@@ -252,6 +268,7 @@ driftstream-ids/
 │       ├── analysis/
 │       │   ├── eda.py                # λ(t), attack share, family timeline, feature shift
 │       │   ├── aggregate.py          # Collect runs → results/aggregated/*.parquet
+│       │   ├── e0.py                 # Theory vs. simulation; E0 parts of H1–H4
 │       │   ├── stats.py              # OLS, Friedman, Wilcoxon-Holm, bootstrap, KM
 │       │   ├── hypotheses.py         # H1–H5 decision procedures (pre-registered)
 │       │   ├── figures.py            # All essay figures (deterministic styling)
@@ -311,6 +328,7 @@ driftstream-ids/
 │   ├── conftest.py                   # Fixtures: repo root, config dir, raw-data fixtures
 │   ├── unit/
 │   │   ├── test_cli.py               # Planned commands (exit 3), sweep expansion, bench
+│   │   ├── test_injection.py         # E3 transform: prevalence, onset, thinning
 │   │   ├── test_config_tree.py       # Every group option and experiment composes
 │   │   ├── test_repo_conventions.py  # First-line path comment in every file
 │   │   ├── test_adwin_replay.py      # ADWIN port = River alarms; n* monotone; MC check
@@ -330,6 +348,8 @@ driftstream-ids/
 │   │   └── test_simulator_invariants.py  # budget prefix, delay causality, event ordering
 │   ├── integration/
 │   │   ├── test_simulator.py         # River parity at B = 1, no label leak, determinism, CLI sweep
+│   │   ├── test_real_data_runs.py    # E1 cells and E3 on the ETL'd CIC fixture
+│   │   ├── test_e0_pipeline.py       # calibrate → refs → runs → analyze e0
 │   │   ├── test_etl_cic_small.py     # CIC ETL on the generated fixture
 │   │   ├── test_etl_kyoto_small.py   # Kyoto ETL with a local Spark session
 │   │   └── test_notebooks_eda.py     # notebooks 01/02 run end to end
@@ -656,7 +676,9 @@ the ROADMAP task that will implement them.
 | `driftstream theory predict --rate … --eps0 … --eps1 … --m-a … --n-pre-flows … [--ks-distance …] [--out …] [overrides]` | Print (and save) the analytic predictions for a config as JSON                                                                   | ✅          |
 | `driftstream run [overrides] [--jobs N] [--force] [--dry-run]`                                                          | Run one config, or a sweep (`experiment=…` and/or `a,b` / `range(a,b)` values); invalid policy cells dropped, done cells skipped | ✅          |
 | `driftstream bench [overrides] [--n-samples N] [--max-flows N] [--out …]`                                               | Measure simulator throughput (flows/s); synthetic by default, `dataset=cicids2017` for real data                                 | ✅          |
-| `driftstream analyze aggregate --experiment e1_cic_grid`                                                                | Runs → `results/aggregated/`                                                                                                     | T6.1        |
+| `driftstream calibrate [overrides] [--seeds 100-104] [--out …] [-j N]`                                                  | Measure `eps0`, `eps1`, KS distance and `m_a` per (dataset, Δε, features, learner) cell and onset (prereg §4.3)                  | ✅          |
+| `driftstream analyze aggregate --experiment e1_cic_grid [--experiment …]`                                               | Runs → `results/aggregated/<exp>_summary.parquet`                                                                                | ✅          |
+| `driftstream analyze e0 [--runs-root …] [--calibration …]`                                                              | Theory vs. simulation on E0; E0 parts of H1–H4 → `e0_runs.parquet`, `e0_report.json`                                             | ✅          |
 | `driftstream analyze hypotheses`                                                                                        | Apply pre-registered H1–H5 decision rules                                                                                        | T6.2        |
 | `driftstream analyze figures` / `tables`                                                                                | Regenerate all essay figures/tables                                                                                              | T6.3 / T6.4 |
 | `driftstream stream up\|down\|status`                                                                                   | Docker compose lifecycle                                                                                                         | T5.1        |
@@ -744,7 +766,9 @@ results/stream/e5_parity_cic/<config_hash>/seed=0/trigger=1s/
 | `make test-all`                            | `pytest` (includes integration + slow)                     | ~10 min                         |
 | `make data`                                | download + ETL + validate for both datasets                | 30–90 min (Kyoto ETL dominates) |
 | `make bench`                               | Simulator throughput benchmark                             | minutes                         |
-| `make e0` … `make e4`                      | `driftstream run experiment=eN_*`                          | see ARCHITECTURE §11.8          |
+| `make e0`                                  | calibrate → refs → controls → grid → `analyze e0`          | ≈ 1 h on 16 workers             |
+| `make e0-sensitivity`                      | ADWIN δ and KS `w_test` sweeps (T4.7)                      | minutes                         |
+| `make e1` … `make e4`, `make e3-att`       | calibrate (E1–E3) → references → grids → variants          | see ARCHITECTURE §11.8          |
 | `make stream-up` / `stream-down`           | docker compose profile `core`                              | ~1 min                          |
 | `make stream-e5` / `stream-e6`             | Run the parity/throughput experiments                      | 30–120 min                      |
 | `make aggregate hypotheses figures tables` | Analysis pipeline                                          | minutes                         |

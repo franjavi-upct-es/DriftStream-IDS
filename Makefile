@@ -7,7 +7,7 @@ RUN     := $(UV) run
 PYTEST  := $(RUN) pytest
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-all coverage check \
+.PHONY: help setup lint format typecheck test test-all coverage check e0-sensitivity e3-att \
 	data bench e0 e1 e2 e3 e4 stream-up stream-down stream-e5 stream-e6 \
 	aggregate hypotheses figures tables essay all clean-interim
 
@@ -16,7 +16,7 @@ help: ## List the available targets
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------- Phase 0
-setup: ## Create the environment and install the git hooks
+setup: ## Create the environment (incl. PySpark) and install the git hooks
 	$(UV) sync --all-extras
 	@if [ -d .git ]; then $(RUN) pre-commit install; fi
 
@@ -47,42 +47,53 @@ check: lint typecheck test ## Everything CI runs
 data: ## Download + ETL + validate both datasets (Phase 2)
 	$(RUN) driftstream data download --dataset all
 	$(RUN) driftstream data etl --dataset cic
-	$(RUN) driftstream data etl --dataset kyoto
+	$(RUN) driftstream data etl --dataset kyoto --spark-master 'local[16]'
 	$(RUN) driftstream data validate --dataset all
 
 bench: ## Simulator throughput benchmark (T3.12)
 	$(RUN) driftstream bench
 
-e0: ## E0 theory validation
+e0: ## E0: calibrate (seeds 100-104), oracle refs, controls, grid, analysis
+	$(RUN) driftstream calibrate experiment=e0_theory --seeds 100-104 -j 16
+	$(RUN) driftstream run experiment=e0_refs
+	$(RUN) driftstream run experiment=e0_controls
 	$(RUN) driftstream run experiment=e0_theory
+	$(RUN) driftstream analyze e0
 
-e1: ## E1 CIC-IDS2017 grid
+e0-sensitivity: ## E0 sensitivity: ADWIN delta and KS w_test (T4.7)
+	$(RUN) driftstream run experiment=e0_sensitivity detector=adwin detector.delta=0.0002,0.002,0.02
+	$(RUN) driftstream run experiment=e0_sensitivity detector=ks_scores detector.w_test=500,1000,2000
+
+e1: ## E1 CIC-IDS2017: calibrate, refs, grid, headline seeds, log-normal
+	$(RUN) driftstream calibrate experiment=e1_cic_grid --seeds 100-104 -j 16
+	$(RUN) driftstream run experiment=e1_refs
 	$(RUN) driftstream run experiment=e1_cic_grid
+	$(RUN) driftstream run experiment=e1_headline
+	$(RUN) driftstream run experiment=e1_lognormal
 
-e2: ## E2 Kyoto 2006+ grid
+e2: ## E2 Kyoto 2006+: calibrate, refs, grid, log-normal
+	$(RUN) driftstream calibrate experiment=e2_kyoto_grid --seeds 100-104 -j 16
+	$(RUN) driftstream run experiment=e2_refs
 	$(RUN) driftstream run experiment=e2_kyoto_grid
+	$(RUN) driftstream run experiment=e2_lognormal
 
-e3: ## E3 injected-drift ablation
+e3: ## E3 injected drift: calibrate, refs, grid, A-FEAT ablation
+	$(RUN) driftstream calibrate experiment=e3_injected --seeds 100-104 -j 16
+	$(RUN) driftstream run experiment=e3_refs
 	$(RUN) driftstream run experiment=e3_injected
+	$(RUN) driftstream run experiment=e3_ablations
 
-e4: ## E4 policy comparison
+e3-att: ## E3 A-ATT ablation (second ETL with attempted flows as attacks)
+	$(RUN) driftstream data etl --dataset cic dataset.attempted_policy=attack dataset.processed_dir=data/processed/cicids2017_att
+	$(RUN) driftstream run experiment=e3_ablations_att
+
+e4: ## E4 policies, bursts (C x k x D, OD-1 b) and ODU baseline
 	$(RUN) driftstream run experiment=e4_policies
-
-stream-up: ## Start the Kafka-Spark stack
-	$(RUN) driftstream stream up
-
-stream-down: ## Stop the Kafka-Spark stack
-	$(RUN) driftstream stream down
-
-stream-e5: ## E5 streaming parity
-	$(RUN) driftstream stream run --experiment e5_parity_cic
-	$(RUN) driftstream stream run --experiment e5_parity_kyoto
-
-stream-e6: ## E6 throughput and latency
-	$(RUN) driftstream stream run --experiment e6_throughput
+	$(RUN) driftstream run experiment=e4_burst
+	$(RUN) driftstream run experiment=e4_burst_baseline
 
 aggregate: ## Collect run outputs
-	$(RUN) driftstream analyze aggregate --experiment all
+	$(RUN) driftstream analyze aggregate $(foreach e,e0_theory e0_controls e0_refs e1_cic_grid e1_refs e1_headline e1_lognormal e2_kyoto_grid e2_refs e2_lognormal e3_injected e3_refs e3_ablations e4_policies e4_burst e4_burst_baseline,--experiment $(e))
 
 hypotheses: ## Apply the pre-registered decision rules
 	$(RUN) driftstream analyze hypotheses

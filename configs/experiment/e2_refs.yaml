@@ -1,0 +1,16 @@
+# @package _global_
+# configs/experiment/e2_refs.yaml
+# References for E2 on Kyoto 2006+: oracle (arf, D = 0, B = 1) and static.
+experiment: e2_refs
+defaults:
+    - override /dataset: kyoto2006
+    - override /detector: none
+    - override /hydra/launcher: joblib
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            learner: oracle,static
+            seed: range(0,5)

@@ -57,7 +57,7 @@ class ARFLearner:
         return forest.ARFClassifier(n_models=self.n_models, seed=self.seed)
 
     def spawn(self) -> ARFLearner:
-        """Return a fresh, unfitted sharing the vocabulary."""
+        """Return a fresh, unfitted learner sharing the vocabulary."""
         return ARFLearner(
             self.n_models, self.seed, self.max_categories, self.vocab
         )

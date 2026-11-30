@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from driftstream.core.types import DelayedLabel
 
-_all__ = [
+__all__ = [
     "Action",
     "Buffer",
     "Burst",

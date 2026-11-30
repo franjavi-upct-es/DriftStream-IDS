@@ -1,6 +1,10 @@
 # @package _global_
 # configs/experiment/e4_policies.yaml
-# E4: policy comparison at fixed (D, B) (ARCHITECTURE.md §11.6).
+# E4a: policy comparison at D = 30 min, B = 1 % on CIC (ARCHITECTURE.md
+# §11.6). Only valid cells run (simulate.builder.pairing_error):
+# continuous+none (arf only), periodic+none, on_detect_sup+adwin and
+# on_detect_unsup+ks_scores, each retraining arm with and without the gate
+# (13 arms x 10 seeds). Bursts are in e4_burst.yaml.
 experiment: e4_policies
 defaults:
     - override /dataset: cicids2017
@@ -17,9 +21,8 @@ hydra:
         n_jobs: 16 # 20-core laptop; headroom for OS and Docker
     sweeper:
         params:
-            # Only the 5 valid (policy, detector) cells run; the runner drops the
-            # rest (simulate.builder.pairing_error): continuous/periodic+none,
-            # on_detect_sup+adwin, on_detect_unsup+ks_scores, budget_burst+ks_scores.
-            policy: continuous,periodic,on_detect_sup,on_detect_unsup,budget_burst
+            policy: continuous,periodic,on_detect_sup,on_detect_unsup
             detector: none,adwin,ks_scores
+            learner: arf,batch
+            run.gate: false,true
             seed: range(0,10)

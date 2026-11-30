@@ -77,8 +77,9 @@ def test_every_experiment_has_a_card(repo_root: Path) -> None:
 
 
 def test_e0_declares_the_sensitivity_plan() -> None:
-    cfg = compose(config_name="config", overrides=["experiment=e0_theory"])
-    vary = cfg.sensitivity.vary
-    assert list(vary["detector.delta"]) == [0.0002, 0.002, 0.02]
-    assert list(vary["detector.w_test"]) == [500, 1000, 2000]
-    assert cfg.sensitivity.base.budget == 0.01
+    """Base cell of preregistration §8 (levels are given in the Makefile)."""
+    cfg = compose(config_name="config", overrides=["experiment=e0_sensitivity"])
+    assert cfg.oracle.budget == 0.01
+    assert cfg.selector.rho == 0.5
+    assert cfg.dataset.target_delta_eps == 0.2
+    assert cfg.learner._target_.endswith("BatchLearner")

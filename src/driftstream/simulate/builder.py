@@ -32,6 +32,7 @@ from typing import Any
 from driftstream.core.errors import ConfigError
 from driftstream.core.interfaces import AdaptationPolicy, DriftDetector, Learner
 from driftstream.data.features import load_profile
+from driftstream.data.injection import make_injection
 from driftstream.data.loaders import StreamData, load_stream
 from driftstream.data.splits import WarmupSpec, warmup_mask
 from driftstream.data.subsample import keep_mask
@@ -84,7 +85,7 @@ REQUIRED_DETECTOR_KIND = {
 }
 
 
-def pairing_error(cfg: Cfg) -> str | None:
+def pairing_error(cfg: Cfg) -> str | None:  # noqa: PLR0911
     """Why a config is an invalid policy/detector/learner cell, if it is.
 
     Sweeps use this to drop impossible cells of a cartesian product (for
@@ -110,7 +111,17 @@ def pairing_error(cfg: Cfg) -> str | None:
             return "continuous policy needs an online learner"
     if learner == "StaticLearner" and det_kind != "none":
         return "the static learner never adapts: use detector=none"
+    if cfg["run"].get("gate", False) and _never_retrains(
+        cfg, det_kind, learner
+    ):
+        return "the gate needs a retraining policy (continuous never retrains)"
     return None
+
+
+def _never_retrains(cfg: Cfg, det_kind: str, learner: str) -> bool:
+    if cfg["run"].get("policy_pairing", "auto") == "explicit":
+        return _cls(cfg["policy"]) == "ContinuousPolicy"
+    return det_kind == "none" and learner == "ARFLearner"
 
 
 def is_oracle_reference(cfg: Cfg) -> bool:
@@ -167,6 +178,15 @@ def build_stream(cfg: Cfg, seed: int) -> StreamData:
             for f, e in fams.items()
             if e["eligible_per_onset"]
         ]
+    inj = cfg.get("injection") or {}
+    transform = None
+    if inj.get("family"):
+        transform = make_injection(
+            str(inj["family"]),
+            float(inj["prevalence"]),
+            t0_fraction=float(inj.get("t0_fraction", 1.0 / 3.0)),
+            seed=child_seeds(seed)["synthetic"],
+        )
     return load_stream(
         data_dir,
         name=name,
@@ -175,6 +195,7 @@ def build_stream(cfg: Cfg, seed: int) -> StreamData:
         categorical=profile.categorical,
         keep=keep,
         onsets=onsets,
+        transform=transform,
     )
 
 
@@ -195,7 +216,7 @@ def build_learner(cfg: Cfg, stream: StreamData, seed: int) -> Learner:
         return cls(
             stream.numeric, stream.categorical, seed=lseed, **_params(node)
         )
-    raise ConfigError(f"unknown learner kind {node.get('_target_')!r}")
+    raise ConfigError(f"unknown learner {node.get('_target_')!r}")
 
 
 def _selector(cfg: Cfg, seed: int, oracle_ref: bool) -> Any:

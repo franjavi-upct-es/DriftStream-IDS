@@ -1,0 +1,21 @@
+# @package _global_
+# configs/experiment/e1_headline.yaml
+# Extra seeds 5-9 for the E1 headline (H1) cells: the adwin arms of the
+# main grid (preregistration §5: seeds 0-9 for the headline contrasts).
+# Same factors as e1_cic_grid, so the two experiments pool by config.
+experiment: e1_headline
+defaults:
+    - override /dataset: cicids2017
+    - override /detector: adwin
+    - override /hydra/launcher: joblib
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            oracle.delay.mean_seconds: 0,300,1800,7200
+            oracle.budget: 0.001,0.01,0.05
+            selector: random,hybrid
+            learner: arf,batch
+            seed: range(5,10)

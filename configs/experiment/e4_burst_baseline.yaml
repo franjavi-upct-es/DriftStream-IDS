@@ -1,0 +1,24 @@
+# @package _global_
+# configs/experiment/e4_burst_baseline.yaml
+# E4b baseline: ODU without burst on the cells of e4_burst.yaml, so that
+# the burst gain G = R_ODU - R_burst is paired by (C, D, seed).
+experiment: e4_burst_baseline
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: batch
+    - override /detector: ks_scores
+    - override /policy: on_detect_unsup
+    - override /hydra/launcher: joblib
+run:
+    policy_pairing: explicit
+oracle:
+    budget: 0.01
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            oracle.bucket_capacity: 50,500,5000
+            oracle.delay.mean_seconds: 300,1800,7200
+            seed: range(0,10)

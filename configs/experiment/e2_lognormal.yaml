@@ -1,0 +1,22 @@
+# @package _global_
+# configs/experiment/e2_lognormal.yaml
+# E2 robustness variant: log-normal delays with mean D = 1 day (sigma 1).
+experiment: e2_lognormal
+defaults:
+    - override /dataset: kyoto2006
+    - override /oracle: lognormal
+    - override /hydra/launcher: joblib
+oracle:
+    delay:
+        mean_seconds: 86400
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            oracle.budget: 0.001,0.01,0.05
+            selector: random,hybrid
+            detector: none,adwin,ks_scores
+            learner: arf,batch
+            seed: range(0,5)

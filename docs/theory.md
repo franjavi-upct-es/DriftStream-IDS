@@ -230,14 +230,16 @@ into the collection). The offset `o` encodes which labels the policy may use
 | `ALARM`                | `τ_det`     | Only flows seen after the alarm           | `τ_det + D + T_collect`         |
 | `AFTER_ALARM_ARRIVALS` | `τ_det − D` | Only labels that _arrive_ after the alarm | `max(τ_det, τ_det + T_collect)` |
 
-**Decision (OD-2, T3.6): every alarm policy uses `CHANGE_POINT`.** Every
-implemented detector reports as `estimated_change_time` the event time of the
-_oldest observation of the window that triggered it_: ADWIN the start of its
-post-cut sub-window, KS and MMD the oldest flow of the first rejecting test
-window, DDM the start of its warning phase. ODS, ODU and the burst policy
-retrain on labels of flows with event time at or after that estimate
-(`policies/on_detect.py`), so the retraining set starts at the onset, up to the
-estimate's error, and the labels queried between the onset and the alarm count:
+**Decision (OD-2, T3.6, refined in T4.2 as C8): every alarm policy uses
+`CHANGE_POINT`.** KS and MMD report the oldest flow of the first rejecting test
+window (≈ half a test window before `t0`); ADWIN and DDM report the
+maximum-likelihood split of the error bits in their window
+(`detectors/base.best_split_index`). ADWIN's own post-cut sub-window is not
+used: River trims it bucket by bucket, and on the E0 pilot it still started
+1,500–6,600 s before `t0`. ODS, ODU and the burst policy retrain on labels of
+flows with event time at or after that estimate (`policies/on_detect.py`), so
+the retraining set starts at the onset, up to the estimate's error, and the
+labels queried between the onset and the alarm count:
 
 ```text
 τ_rec(ODS, ODU) = max(τ_det, D + m_eff/(Bλ))
@@ -396,12 +398,13 @@ s; ODU 5,698 s; ODU + burst (k = 5) 5,198 s; ODS 8,050 s.
 
 ## 10. Changes with respect to ARCHITECTURE.md §4
 
-| #   | Change                                                                                                                      | Reason                                                                                     | Effect                                    |
-| --- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| C1  | `n*` is the clock-phase average of a mean-field replay of River's exact rule; the separate `c_clock/(ρBλ)` term is absorbed | Implementation-aligned; validated against River Monte Carlo                                | §4.2 formula simplifies to `D + n*/(ρBλ)` |
-| C2  | Expected KS delay uses `(p − ½)k`; ARCHITECTURE's `p·k` is the worst case; `c_KS = crit/d_KS` derived (mixture lemma)       | Uniform check phase; closed form for `c_KS`                                                | §4.3                                      |
-| C3  | Floor becomes `D + (m − C)⁺/(Bλ)`                                                                                           | The token bucket allows up to `C` saved labels; without this bursts would "violate" H3     | H3 decision rule                          |
-| C4  | Unified retrain-on-alarm formula with a label origin; ODU uses origin `ALARM` (superseded by C7)                            | ARCHITECTURE's ODU row matches no consistent origin                                        | §4.4 ODU row                              |
-| C5  | Burst gain bounded by `C/(Bλ)`                                                                                              | Token-bucket financing                                                                     | E4 design (OD-1)                          |
-| C6  | Expected floor for log-normal delays                                                                                        | Jensen: heavy tails release many labels early                                              | H3 rule for the log-normal variants       |
-| C7  | ODS, ODU and burst use label origin `CHANGE_POINT` (OD-2); a burst may start after the collection origin                    | Detectors report the oldest observation of the triggering window as the change time (T3.6) | §4.4 rows for ODS, ODU and burst          |
+| #   | Change                                                                                                                                         | Reason                                                                                                                                                                                        | Effect                                                              |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| C1  | `n*` is the clock-phase average of a mean-field replay of River's exact rule; the separate `c_clock/(ρBλ)` term is absorbed                    | Implementation-aligned; validated against River Monte Carlo                                                                                                                                   | §4.2 formula simplifies to `D + n*/(ρBλ)`                           |
+| C2  | Expected KS delay uses `(p − ½)k`; ARCHITECTURE's `p·k` is the worst case; `c_KS = crit/d_KS` derived (mixture lemma)                          | Uniform check phase; closed form for `c_KS`                                                                                                                                                   | §4.3                                                                |
+| C3  | Floor becomes `D + (m − C)⁺/(Bλ)`                                                                                                              | The token bucket allows up to `C` saved labels; without this bursts would "violate" H3                                                                                                        | H3 decision rule                                                    |
+| C4  | Unified retrain-on-alarm formula with a label origin; ODU uses origin `ALARM` (superseded by C7)                                               | ARCHITECTURE's ODU row matches no consistent origin                                                                                                                                           | §4.4 ODU row                                                        |
+| C5  | Burst gain bounded by `C/(Bλ)`                                                                                                                 | Token-bucket financing                                                                                                                                                                        | E4 design (OD-1)                                                    |
+| C6  | Expected floor for log-normal delays                                                                                                           | Jensen: heavy tails release many labels early                                                                                                                                                 | H3 rule for the log-normal variants                                 |
+| C7  | ODS, ODU and burst use label origin `CHANGE_POINT` (OD-2); a burst may start after the collection origin                                       | Detectors report the oldest observation of the triggering window as the change time (T3.6)                                                                                                    | §4.4 rows for ODS, ODU and burst                                    |
+| C8  | Supervised detectors estimate the change time as the maximum-likelihood split of their error bits, not as the start of ADWIN's post-cut window | E0 pilot: ADWIN's post-cut window started 1,500–6,600 s before `t0`, so ODS retrained at the alarm on mostly pre-drift labels and the ODS prediction was off by 41 % (9.5 % after the change) | Assumption behind C7 (`o ≈ 0`) for ADWIN and DDM; ARCHITECTURE §9.2 |

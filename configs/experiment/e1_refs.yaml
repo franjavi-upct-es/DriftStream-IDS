@@ -1,0 +1,18 @@
+# @package _global_
+# configs/experiment/e1_refs.yaml
+# References for E1 and E4 on CIC-IDS2017: the oracle (arf, D = 0, B = 1),
+# against which recovery and regret are paired by seed, and the static
+# lower bound. Seeds 0-9 cover the E1 headline cells and E4.
+experiment: e1_refs
+defaults:
+    - override /dataset: cicids2017
+    - override /detector: none
+    - override /hydra/launcher: joblib
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            learner: oracle,static
+            seed: range(0,10)

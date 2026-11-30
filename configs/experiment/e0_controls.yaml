@@ -1,0 +1,27 @@
+# @package _global_
+# configs/experiment/e0_controls.yaml
+# E0 controls (preregistration §2, H2 decision 2):
+# - synth_sea: pure P(y|x) drift, expected NOT to be detected by KS;
+# - synth_gaussian with target_delta_eps = 0: a stationary stream, which
+#   gives each detector's false-alarm rate. SEA ignores target_delta_eps.
+experiment: e0_controls
+defaults:
+    - override /dataset: synth_gaussian
+    - override /learner: batch
+    - override /hydra/launcher: joblib
+evaluation:
+    window: 1000
+    sample_every: 100
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            dataset: synth_sea,synth_gaussian
+            dataset.target_delta_eps: 0.0
+            oracle.delay.mean_seconds: 0,1000,4000
+            oracle.budget: 0.01,0.05
+            detector: adwin,ks_scores
+            selector.rho: 0.5
+            seed: range(0,10)

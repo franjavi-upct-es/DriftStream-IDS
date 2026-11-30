@@ -75,7 +75,7 @@ class BurstState:
         self.until = float("-inf")
 
     def set(self, factor: float, until: float) -> None:
-        """Active a burst (``factor >= 1``) until ``until``."""
+        """Activate a burst (``factor >= 1``) until ``until``."""
         if factor < 1.0:
             raise ValueError(f"burst factor must be >= 1, got {factor}")
         self.factor, self.until = float(factor), float(until)

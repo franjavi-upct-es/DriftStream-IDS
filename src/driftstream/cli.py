@@ -177,6 +177,10 @@ def _sweep_configs(
     ):
         base = compose(config_name, overrides=fixed, return_hydra_config=True)
         params = dict(OmegaConf.select(base, "hydra.sweeper.params") or {})
+        # A single-valued override on the command line fixes that factor:
+        # it must not be re-expanded by the experiment's sweep.
+        for ovr in fixed:
+            params.pop(ovr.split("=", 1)[0].lstrip("+~"), None)
         params.update(user_sweep)
         n_jobs = int(OmegaConf.select(base, "hydra.launcher.n_jobs") or 1)
         cache: dict[tuple[str, ...], Any] = {}
@@ -325,6 +329,82 @@ def bench(
     if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text + "\n", encoding="utf-8")
+
+
+def _parse_seeds(text: str) -> list[int]:
+    """``"100-104"`` or ``"100,101"`` → a list of seeds."""
+    out: list[int] = []
+    for part in text.split(","):
+        a, _, b = part.strip().partition("-")
+        out.extend(range(int(a), int(b) + 1) if b else [int(a)])
+    return out
+
+
+def _calibrate_one(
+    cfg: dict[str, object], seed: int
+) -> list[dict[str, object]]:
+    from driftstream.simulate.calibration import calibrate  # noqa: PLC0415
+
+    return [r.to_dict() for r in calibrate(cfg, seed)]
+
+
+@app.command("calibrate")
+def calibrate_cmd(
+    overrides: Annotated[
+        list[str] | None,
+        typer.Argument(help="Hydra overrides, e.g. experiment=e0_theory."),
+    ] = None,
+    seeds: Annotated[
+        str, typer.Option(help="Calibration seeds (pre-registration §4.3).")
+    ] = "100-104",
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            help="Output JSON (default results/calibration/<exp>.json)."
+        ),
+    ] = None,
+    jobs: Annotated[int, typer.Option("--jobs", "-j")] = 1,
+    config_dir: Annotated[Path, typer.Option()] = Path("configs"),
+) -> None:
+    """Measure eps0, eps1, KS distance and m_a on held-out seeds (T4.1).
+
+    One calibration per distinct (dataset, Δε, features, learner) cell of
+    the experiment's sweep; delay, budget, selector, detector and policy
+    do not affect it.
+    """
+    from driftstream.simulate.calibration import cell_key  # noqa: PLC0415
+
+    cfgs, _, _ = _sweep_configs(overrides or [], config_dir, "config")
+    cells: dict[str, dict[str, object]] = {}
+    for cfg in cfgs:
+        key = json.dumps(cell_key(cfg), sort_keys=True)
+        cells.setdefault(key, cfg)
+    seed_list = _parse_seeds(seeds)
+    tasks = [(k, c, s) for k, c in cells.items() for s in seed_list]
+    _err.print(f"{len(cells)} cell(s) x {len(seed_list)} seed(s)")
+    if jobs == 1:
+        results = [_calibrate_one(c, s) for _, c, s in tasks]
+    else:
+        from joblib import Parallel, delayed  # noqa: PLC0415
+
+        results = Parallel(n_jobs=jobs)(
+            delayed(_calibrate_one)(c, s) for _, c, s in tasks
+        )
+    by_cell: dict[str, list[dict[str, object]]] = {k: [] for k in cells}
+    for (k, _, _), recs in zip(tasks, results, strict=True):
+        by_cell[k].extend(recs)
+    exp = str(next(iter(cells.values()))["experiment"]) if cells else "adhoc"
+    payload = {
+        "experiment": exp,
+        "seeds": seed_list,
+        "cells": [
+            {"key": json.loads(k), "records": v} for k, v in by_cell.items()
+        ],
+    }
+    path = out or Path("results/calibration") / f"{exp}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, allow_nan=True) + "\n")
+    typer.echo(str(path))
 
 
 # --------------------------------------------------------------------------
@@ -586,10 +666,43 @@ def theory_predict(
 # --------------------------------------------------------------------------
 @analyze_app.command("aggregate")
 def analyze_aggregate(
-    experiment: Annotated[str, typer.Option(help="Experiment name.")],
+    experiment: Annotated[
+        list[str], typer.Option(help="Experiment(s) to collect.")
+    ],
+    runs_root: Annotated[Path, typer.Option()] = Path("results/runs"),
+    out_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
 ) -> None:
-    """Collect run directories into results/aggregated/."""
-    _not_implemented("analyze aggregate", "T6.1")
+    """Collect completed runs into results/aggregated/<exp>_summary.parquet."""
+    from driftstream.analysis.aggregate import load_runs  # noqa: PLC0415
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for exp in experiment:
+        frame = load_runs(runs_root, [exp])
+        path = out_dir / f"{exp}_summary.parquet"
+        frame.to_parquet(path, index=False)
+        typer.echo(f"{path}: {len(frame)} run(s)")
+
+
+@analyze_app.command("e0")
+def analyze_e0(
+    runs_root: Annotated[Path, typer.Option()] = Path("results/runs"),
+    calibration: Annotated[Path, typer.Option()] = Path(
+        "results/calibration/e0_theory.json"
+    ),
+    out_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
+) -> None:
+    """Theory vs. simulation on E0 and the E0 parts of H1-H4 (T4.1)."""
+    from driftstream.analysis.aggregate import load_runs  # noqa: PLC0415
+    from driftstream.analysis.e0 import e0_frame, e0_report  # noqa: PLC0415
+
+    frame = e0_frame(runs_root, calibration)
+    controls = load_runs(runs_root, ["e0_controls"])
+    report = e0_report(frame, controls)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(out_dir / "e0_runs.parquet", index=False)
+    text = json.dumps(report, indent=2, default=float)
+    (out_dir / "e0_report.json").write_text(text + "\n")
+    typer.echo(text)
 
 
 @analyze_app.command("hypotheses")

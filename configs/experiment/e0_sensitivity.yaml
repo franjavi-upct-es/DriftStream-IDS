@@ -1,0 +1,30 @@
+# @package _global_
+# configs/experiment/e0_sensitivity.yaml
+# Exploratory sensitivity analysis on the E0 base cell (ROADMAP T4.7,
+# preregistration §8): ADWIN delta and KS w_test, one at a time. Run twice:
+#   driftstream run experiment=e0_sensitivity detector=adwin \
+#     detector.delta=0.0002,0.002,0.02
+#   driftstream run experiment=e0_sensitivity detector=ks_scores \
+#     detector.w_test=500,1000,2000
+experiment: e0_sensitivity
+defaults:
+    - override /dataset: synth_gaussian
+    - override /learner: batch
+    - override /hydra/launcher: joblib
+dataset:
+    target_delta_eps: 0.2
+oracle:
+    budget: 0.01
+selector:
+    rho: 0.5
+evaluation:
+    window: 1000
+    sample_every: 100
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            oracle.delay.mean_seconds: 0,1000,4000
+            seed: range(0,10)

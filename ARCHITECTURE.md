@@ -326,9 +326,10 @@ $$
 | Continuous online learning (ARF, no reset) | —                                                           | $\tau_{rec} \gtrsim D + \frac{m_a^{ARF}}{B\lambda}$ (ARF's internal detectors are also label-driven)                                             |
 | Periodic (period $T$)                      | —                                                           | $D + \frac{m_a}{B\lambda} + T/2$                                                                                                                 |
 
-Every detector reports the event time of the oldest observation in its
-triggering window as the change time, so the alarm policies use origin $o = 0$
-(OD-2, decided in T3.6; docs/theory.md §5.1, change C7).
+Every detector reports a change time close to the onset (KS/MMD: the oldest flow
+of the first rejecting test window; ADWIN/DDM: the maximum-likelihood split of
+their error bits, §9.2), so the alarm policies use origin $o = 0$ (OD-2, decided
+in T3.6; docs/theory.md §5.1, changes C7–C8).
 
 **Key insight:** a burst speeds up label **collection**, not label
 **verification**, and it can only spend the $C$ labels saved before the drift.
@@ -765,6 +766,13 @@ Notes:
 The unsupervised reference window is **re-captured after every promotion**,
 because the score distribution depends on the model.
 
+**Change-time estimates** (used by every retrain-on-alarm policy, OD-2 / theory
+change C8): KS and MMD report the oldest flow of the first rejecting test
+window; ADWIN and DDM report the maximum-likelihood split of the error bits in
+their window. ADWIN's own post-cut sub-window is not used, because River trims
+it bucket by bucket and it can start thousands of seconds before the onset (E0
+pilot).
+
 ### 9.3 Query selectors
 
 | ID            | Rule                                                                                                                                                          | Notes                      |
@@ -801,21 +809,21 @@ already released. The evaluator **never** influences the system.
 
 ### 10.2 Metric definitions
 
-| Metric                       | Definition                                                                                                                            | Notes                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Windowed macro-F1            | Macro-F1 over the last $w_{eval}$ = 10,000 predictions; sampled every 1,000 flows                                                     | Primary metric                   |
-| Faded macro-F1               | Same with fading factor $\alpha$ = 0.999                                                                                              | Robustness                       |
-| Windowed TPR / FPR           | At $\theta = 0.5$                                                                                                                     | Operational view                 |
-| FPR@TPR = 0.90               | Computed post hoc per window from stored scores                                                                                       | Threshold-independent alert cost |
-| Per-family recall            | Recall per attack family over time                                                                                                    | Shows which drifts hurt          |
-| Detection delay $\tau_{det}$ | First alarm in $[t_0, t_0 + H_{match}]$ minus $t_0$; censored if none                                                                 | Known-onset datasets only        |
-| Detection rate               | Share of onsets detected within $H_{match}$                                                                                           | Reported with $\tau_{det}$       |
-| False alarm rate             | Alarms not matched to an onset, per 24 h of event time                                                                                | Detector cost                    |
-| Recovery time $\tau_{rec}$   | First $t > t_0$ after which windowed macro-F1 ≥ $(1-\kappa)\cdot$ oracle macro-F1 for $w_{stab}$ consecutive samples; $\kappa = 0.05$ | Censored if never                |
-| Label-latency regret $R$     | §4.5, paired by `flow_id` with the oracle run of the same seed; per 1,000 flows                                                       | Headline metric for H4           |
-| Labels consumed              | $\sum q_i$                                                                                                                            | Must be ≤ $B \cdot N + C$        |
-| Label efficiency             | Regret reduction vs. `static` per 1,000 labels                                                                                        | Cost-effectiveness               |
-| Compute                      | Wall-clock seconds, flows/s                                                                                                           | Feasibility                      |
+| Metric                       | Definition                                                                                                                                                                                                       | Notes                                                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Windowed macro-F1            | Macro-F1 over the last $w_{eval}$ = 10,000 predictions; sampled every 1,000 flows                                                                                                                                | Primary metric                                                                                                                 |
+| Faded macro-F1               | Same with fading factor $\alpha$ = 0.999                                                                                                                                                                         | Robustness                                                                                                                     |
+| Windowed TPR / FPR           | At $\theta = 0.5$                                                                                                                                                                                                | Operational view                                                                                                               |
+| FPR@TPR = 0.90               | Computed post hoc per window from stored scores                                                                                                                                                                  | Threshold-independent alert cost                                                                                               |
+| Per-family recall            | Recall per attack family over time                                                                                                                                                                               | Shows which drifts hurt                                                                                                        |
+| Detection delay $\tau_{det}$ | First alarm in $[t_0, t_0 + H_{match}]$ minus $t_0$; censored if none                                                                                                                                            | Known-onset datasets only                                                                                                      |
+| Detection rate               | Share of onsets detected within $H_{match}$                                                                                                                                                                      | Reported with $\tau_{det}$                                                                                                     |
+| False alarm rate             | Alarms not matched to an onset, per 24 h of event time                                                                                                                                                           | Detector cost                                                                                                                  |
+| Recovery time $\tau_{rec}$   | Start of the first run of $w_{stab}$ consecutive samples with windowed macro-F1 ≥ $(1-\kappa)\cdot$ oracle macro-F1, searched after the first violating sample (0 if the criterion never fails); $\kappa = 0.05$ | Censored if never. Searching after a violation matters: right after $t_0$ both windows still hold mostly pre-drift predictions |
+| Label-latency regret $R$     | §4.5, paired by `flow_id` with the oracle run of the same seed; per 1,000 flows                                                                                                                                  | Headline metric for H4                                                                                                         |
+| Labels consumed              | $\sum q_i$                                                                                                                                                                                                       | Must be ≤ $B \cdot N + C$                                                                                                      |
+| Label efficiency             | Regret reduction vs. `static` per 1,000 labels                                                                                                                                                                   | Cost-effectiveness                                                                                                             |
+| Compute                      | Wall-clock seconds, flows/s                                                                                                                                                                                      | Feasibility                                                                                                                    |
 
 ### 10.3 Censoring
 
@@ -852,9 +860,21 @@ Each run writes `metrics.parquet` (the windowed series), `events.parquet`
 
 - **Streams:**
   - (a) Gaussian two-class stream with a mean shift at $t_0$ (changes $P(x)$
-      and $P(y \mid x)$);
-  - (b) River `synth.SEA` with `synth.ConceptDriftStream` (abrupt, `width=1`),
-      which only changes $P(y \mid x)$: the negative control for H2.
+      and $P(y \mid x)$). The attack mean moves along $f_0$ so that the old
+      rule's error rises by exactly $\Delta\varepsilon$, and along $f_1$ so that
+      the class separation (hence the Bayes error $\varepsilon_0$) is unchanged:
+      the whole jump is recoverable (assumption A6);
+  - (b) River `synth.SEA` with an abrupt switch between two variants, which
+      only changes $P(y \mid x)$: the negative control for H2;
+  - (c) the Gaussian stream with $\Delta\varepsilon = 0$ (stationary): the
+      detectors' false-alarm rate.
+- **Learner:** `batch` (HGB, retrained by ODS/ODU). Its error stays at
+  $\varepsilon_1$ until it is retrained (A1). ARF keeps learning online, which
+  erodes $\Delta\varepsilon$ before detection and moves its score distribution
+  (repeated KS alarms): ARF is studied in E1/E4, not used to validate the
+  formulas.
+- **Evaluation window:** 1,000 flows sampled every 100 (the default 10,000-flow
+  window would add up to 1,000 s of lag to $\tau_{rec}$ at $\lambda = 10$).
 - **Factors:**
   - $D$ ∈ {0, 250, 500, 1000, 2000, 4000} seconds;
   - $B$ ∈ {0.005, 0.01, 0.02, 0.05};
@@ -863,7 +883,11 @@ Each run writes `metrics.parquet` (the windowed series), `events.parquet`
   - $\Delta\varepsilon$ ∈ {0.1, 0.2, 0.3} via shift magnitude
       (`dataset.target_delta_eps`);
   - detector ∈ {`adwin`, `ks_scores`}.
-- **Seeds:** 10.
+- **Seeds:** 10 (analysis) + 5 calibration seeds (100–104) for $\varepsilon_0,
+  \varepsilon_1, d_{KS}, m_a$ (`driftstream calibrate`).
+- **Experiments:** `e0_theory` (4,320 runs), `e0_controls` (240), `e0_refs` (30
+  oracle references); `make e0` runs all of them and `driftstream analyze e0`
+  applies the E0 parts of the decision rules.
 - **Sensitivity (exploratory):** ADWIN δ ∈ {0.0002, 0.002, 0.02}, KS `w_test` ∈
   {500, 1000, 2000} on a base cell (pre-registration §8).
 - **Outputs:** predicted vs. observed $\tau_{det}$, $\tau_{rec}$, $R$ (Figure 1
@@ -882,8 +906,10 @@ Each run writes `metrics.parquet` (the windowed series), `events.parquet`
 | Seeds      | 5 (10 for the headline contrasts)                                                 |
 | Policy     | `continuous` (arf) / `periodic` (batch) when detector = none; ODS / ODU otherwise |
 
-Full factorial: 4 × 3 × 2 × 3 × 2 = 144 configurations × 5 seeds = 720 runs,
-plus references (`static`, `oracle`) and the log-normal variant.
+Full factorial: 4 × 3 × 2 × 3 × 2 = 144 configurations × 5 seeds = 720 runs
+(`e1_cic_grid`), plus references (`e1_refs`: `oracle` and `static`, seeds 0–9),
+the log-normal variant (`e1_lognormal`, 180 runs) and seeds 5–9 for the headline
+`adwin` cells (`e1_headline`, 240 runs).
 
 Why the delays are shorter than in Kyoto: the CIC streaming phase covers about 3
 working days, so a 7-day delay would be meaningless there. The delay grid is
@@ -898,10 +924,15 @@ Same factors as E1, except:
 
 ### 11.5 E3 — Injected-drift ablation
 
-- **Base stream:** CIC benign traffic plus one family held out of the warm-up.
-- **Injection:** that family is spliced in from a controlled $t_0$, at a
-  controlled prevalence $\pi$ ∈ {1 %, 5 %, 20 %} (which controls
-  $\Delta\varepsilon$).
+- **Base stream:** CIC benign traffic of the streaming phase plus one family
+  held out of the warm-up (**DoS Hulk**, the largest one); every other attack
+  family is removed (`data/injection.py`).
+- **Injection:** that family is spliced in from a controlled $t_0$ (one third
+  into the streaming phase), at a controlled prevalence $\pi$ ∈ {1 %, 5 %, 20 %}
+  (which controls $\Delta\varepsilon$). Its flows keep their features and get
+  uniform event times in $[t_0, t_{end}]$; when the family is too small for
+  $\pi$, post-onset benign flows are thinned instead, so $\pi$ is exact.
+- **Learner:** `batch`, as in E0.
 - **Factors:** $D$ × $B$ as in E1; detectors `adwin`, `ks_scores`.
 - **Purpose:** exact onset on real feature distributions, bridging E0 and E1.
 - **Ablations run here:** A-ATT (attempted-label policy), A-FEAT (`strict`
@@ -909,15 +940,16 @@ Same factors as E1, except:
 
 ### 11.6 E4 — Policy comparison
 
-- **Fixed:** $D$ = mid level (CIC 30 min; Kyoto 1 day) and $B$ = 1 %.
-- **Arms:** `continuous`, `periodic`, ODS, ODU, ODU + `budget_burst` (k ∈ {2, 5,
-  10}), and each retraining arm with and without `gate`.
-- **Bucket capacity:** with the default $C = 50$ the burst gain is bounded by
-  $C/(B\lambda)$, which is small next to $m_a/(B\lambda)$. Whether $C$ becomes
-  an E4 factor ({50, 500, 5,000} proposed) is open decision OD-1 of the
-  pre-registration.
-- **Seeds:** 10.
-- **Also:** a $D$ sweep for the burst arm, to test the invariance part of H4.
+- **E4a (`e4_policies`):** $D$ = 30 min, $B$ = 1 % on CIC; `continuous` (ARF),
+  `periodic`, ODS, ODU, each with learner ∈ {`arf`, `batch`} and each retraining
+  arm with and without `gate`: 13 valid arms × 10 seeds (invalid cells are
+  dropped by `builder.pairing_error`).
+- **E4b (`e4_burst`, `e4_burst_baseline`):** ODU + `budget_burst` (`batch`, KS)
+  with $k$ ∈ {2, 5, 10} × **$C$ ∈ {50, 500, 5,000}** (OD-1 option (b)) × $D$ ∈
+  {5 min, 30 min, 2 h} × 10 seeds, and the same ($C$, $D$) cells without the
+  burst, so the gain $G = R_{ODU} - R_{burst}$ is paired by seed. The $D$ sweep
+  tests the invariance part of H4; the $C$ factor tests the bound $C/(B\lambda)$
+  directly.
 
 ### 11.7 E5 — Streaming parity / E6 — Throughput
 

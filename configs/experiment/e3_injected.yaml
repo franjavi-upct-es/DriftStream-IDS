@@ -1,21 +1,26 @@
 # @package _global_
 # configs/experiment/e3_injected.yaml
-# E3: injected-drift ablation on CIC features (ARCHITECTURE.md §11.5).
+# E3: injected drift on real CIC features (ARCHITECTURE.md §11.5): benign
+# streaming-phase traffic plus one held-out family spliced in from t0 at
+# prevalence pi (data/injection.py). Learner batch, as in E0: E3 bridges
+# the theory (E0) and the natural onsets (E1).
 experiment: e3_injected
 defaults:
-  - override /dataset: cicids2017
-  - override /hydra/launcher: joblib
+    - override /dataset: cicids2017
+    - override /learner: batch
+    - override /hydra/launcher: joblib
 injection:
-  family: null            # held-out family, chosen in T4.5
-  prevalence: 0.05        # pi, controls delta-epsilon
+    family: DoS Hulk # largest streaming-phase family (158k flows)
+    prevalence: 0.05 # pi, controls delta-epsilon
+    t0_fraction: 0.3333 # onset one third into the streaming phase
 hydra:
-  mode: MULTIRUN
-  launcher:
-    n_jobs: 16            # 20-core laptop; headroom for OS and Docker
-  sweeper:
-    params:
-      injection.prevalence: 0.01,0.05,0.2
-      oracle.delay.mean_seconds: 0,300,1800,7200
-      oracle.budget: 0.001,0.01,0.05
-      detector: adwin,ks_scores
-      seed: range(0,5)
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16 # 20-core laptop; headroom for OS and Docker
+    sweeper:
+        params:
+            injection.prevalence: 0.01,0.05,0.2
+            oracle.delay.mean_seconds: 0,300,1800,7200
+            oracle.budget: 0.001,0.01,0.05
+            detector: adwin,ks_scores
+            seed: range(0,5)

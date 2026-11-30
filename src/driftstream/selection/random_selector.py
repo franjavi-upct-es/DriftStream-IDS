@@ -44,7 +44,7 @@ class RandomRule:
                 pred.score,
                 pred.pred,
                 "random",
-                burst=multiplier >= 1.0,
+                burst=multiplier > 1.0,
             )
         return None
 
