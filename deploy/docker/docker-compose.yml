@@ -97,7 +97,7 @@ services:
     command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
     ports:
       - "127.0.0.1:7077:7077"
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${SPARK_UI_PORT:-8080}:8080"
     mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080 > /dev/null"]
