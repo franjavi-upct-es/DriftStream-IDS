@@ -726,40 +726,200 @@ def analyze_tables() -> None:
 # --------------------------------------------------------------------------
 # stream
 # --------------------------------------------------------------------------
+_COMPOSE = Path("deploy/docker/docker-compose.yml")
+
+
+def _compose_cmd(*args: str) -> list[str]:
+    return ["docker", "compose", "-f", str(_COMPOSE), *args]
+
+
+def _docker(cmd: list[str]) -> None:
+    import subprocess  # noqa: PLC0415
+
+    _err.print(" ".join(cmd))
+    try:
+        result = subprocess.run(cmd, check=False)
+    except FileNotFoundError as err:
+        _err.print("[red]docker is not installed[/red]")
+        raise typer.Exit(code=1) from err
+    if result.returncode:
+        raise typer.Exit(code=result.returncode)
+
+
 @stream_app.command("up")
-def stream_up() -> None:
-    """Start the docker compose core profile."""
-    _not_implemented("stream up", "T5.1")
+def stream_up(
+    monitoring: Annotated[
+        bool, typer.Option(help="Also start Prometheus + Grafana.")
+    ] = False,
+    build: Annotated[
+        bool, typer.Option(help="Build the Spark image if needed.")
+    ] = True,
+) -> None:
+    """Start the docker compose core profile and wait until healthy."""
+    profiles = ["--profile", "core"]
+    if monitoring:
+        profiles += ["--profile", "monitoring"]
+    extra = ["--build"] if build else []
+    _docker(_compose_cmd(*profiles, "up", "-d", *extra, "--wait"))
 
 
 @stream_app.command("down")
-def stream_down() -> None:
-    """Stop the docker compose stack."""
-    _not_implemented("stream down", "T5.1")
+def stream_down(
+    volumes: Annotated[
+        bool, typer.Option(help="Also delete the Kafka and MLflow volumes.")
+    ] = False,
+) -> None:
+    """Stop every profile of the docker compose stack."""
+    profiles = [
+        arg for p in ("core", "monitoring", "apps") for arg in ("--profile", p)
+    ]
+    _docker(_compose_cmd(*profiles, "down", *(["-v"] if volumes else [])))
 
 
 @stream_app.command("status")
-def stream_status() -> None:
-    """Show the health of every stream service."""
-    _not_implemented("stream status", "T5.1")
+def stream_status(
+    config_dir: Annotated[
+        Path, typer.Option(help="Hydra config directory.")
+    ] = Path("configs"),
+) -> None:
+    """Check that Kafka and MLflow answer (exit 1 otherwise)."""
+    import os  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    from driftstream.deploy.kafka_io import wait_for_broker  # noqa: PLC0415
+
+    st = _compose(config_dir, "config", [])["stream"]
+    assert isinstance(st, dict)
+    bootstrap = os.environ.get(
+        "DRIFTSTREAM_BOOTSTRAP", str(st["bootstrap_servers"])
+    )
+    mlflow = os.environ.get("DRIFTSTREAM_MLFLOW_URI", str(st["mlflow_uri"]))
+    ok = True
+    try:
+        wait_for_broker(bootstrap, timeout=10)
+        typer.echo(f"kafka  {bootstrap}: ok")
+    except RuntimeError as err:
+        ok = False
+        typer.echo(f"kafka  {bootstrap}: DOWN ({err})")
+    try:
+        with urllib.request.urlopen(f"{mlflow}/health", timeout=5):
+            typer.echo(f"mlflow {mlflow}: ok")
+    except OSError as err:
+        ok = False
+        typer.echo(f"mlflow {mlflow}: DOWN ({err})")
+    if not ok:
+        raise typer.Exit(code=1)
+
+
+def _floats(text: str) -> list[float]:
+    return [float(v) for v in text.split(",") if v.strip()]
 
 
 @stream_app.command("run")
 def stream_run(
-    experiment: Annotated[str, typer.Option(help="Stream experiment name.")],
+    overrides: Annotated[
+        list[str] | None,
+        typer.Argument(help="Hydra overrides, e.g. experiment=e5_parity_cic."),
+    ] = None,
+    transport: Annotated[
+        str,
+        typer.Option(help="kafka, memory, or both (comma list)."),
+    ] = "kafka",
+    seeds: Annotated[
+        str, typer.Option(help="Seeds, e.g. 0 or 0-2 or 0,3.")
+    ] = "0",
+    triggers: Annotated[
+        str | None,
+        typer.Option(help="Triggers in seconds (default: the experiment's)."),
+    ] = None,
+    force: Annotated[
+        bool, typer.Option(help="Re-run the simulator references.")
+    ] = False,
+    config_dir: Annotated[
+        Path, typer.Option(help="Hydra config directory.")
+    ] = Path("configs"),
 ) -> None:
-    """Replay a dataset through Kafka-Spark and sink the topics."""
-    _not_implemented("stream run", "T5.8")
+    """Run E5 (parity vs. the simulator) or E6 (throughput) in stream mode.
+
+    An experiment with ``partitions_levels`` is run as E6 on Kafka (every
+    partitions x trigger x scorer-variant cell); otherwise every trigger
+    is run on each transport and compared with the simulator.
+    """
+    from driftstream.deploy.experiment import (  # noqa: PLC0415
+        perf_table,
+        run_parity,
+        run_perf,
+    )
+
+    cfg = _compose(config_dir, "config", overrides or [])
+    trig = _floats(triggers) if triggers else cfg.get("triggers_seconds")
+    if not trig:
+        st = cfg["stream"]
+        assert isinstance(st, dict)
+        trig = [float(st["trigger_seconds"])]
+    assert isinstance(trig, list)
+    seed_list = _parse_seeds(seeds)
+    if cfg.get("partitions_levels"):
+        parts = cfg["partitions_levels"]
+        variants = cfg.get("scorer_variants") or ["foreach_batch"]
+        assert isinstance(parts, list)
+        assert isinstance(variants, list)
+        frame = run_perf(
+            cfg,
+            seed=seed_list[0],
+            partitions=[int(p) for p in parts],
+            triggers=[float(t) for t in trig],
+            variants=[str(v) for v in variants],
+        )
+        out = Path("results/tables")
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "tab3_stream_perf.md").write_text(perf_table(frame))
+        typer.echo(
+            f"{len(frame)} E6 run(s); table: {out / 'tab3_stream_perf.md'}"
+        )
+        return
+    frame = run_parity(
+        cfg,
+        seeds=seed_list,
+        triggers=[float(t) for t in trig],
+        transports=[t.strip() for t in transport.split(",") if t.strip()],
+        force=force,
+    )
+    cols = [
+        "seed",
+        "transport",
+        "trigger_seconds",
+        "mean_abs_delta_macro_f1",
+        "pred_disagreement",
+        "delta_errors",
+        "accepted",
+    ]
+    typer.echo(frame[cols].to_string(index=False))
 
 
 @stream_app.command("compare")
 def stream_compare(
     run_dir: Annotated[
-        str, typer.Option("--run", help="Stream run directory.")
+        Path, typer.Option("--run", help="Stream run directory.")
+    ],
+    sim_dir: Annotated[
+        Path, typer.Option("--sim", help="Simulator run directory.")
     ],
 ) -> None:
-    """Compute parity metrics between a stream run and the simulator."""
-    _not_implemented("stream compare", "T5.6")
+    """Evaluate a stream run offline and compare it with a simulator run."""
+    import yaml  # noqa: PLC0415
+
+    from driftstream.deploy.parity import (  # noqa: PLC0415
+        compare,
+        evaluate_stream,
+        write_parity,
+    )
+
+    cfg = yaml.safe_load((run_dir / "config.yaml").read_text())
+    frames = evaluate_stream(cfg, int(cfg["seed"]), run_dir)
+    parity = compare(frames, sim_dir)
+    write_parity(run_dir / "parity.json", parity)
+    typer.echo(json.dumps(_json_safe(parity), indent=2, sort_keys=True))
 
 
 # --------------------------------------------------------------------------

@@ -953,14 +953,27 @@ Same factors as E1, except:
 
 ### 11.7 E5 — Streaming parity / E6 — Throughput
 
-|                     | E5 Parity                                                                            | E6 Throughput/latency                                           |
-| ------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| Data                | CIC: Wednesday 09:00–10:00 slice; Kyoto: 30-day slice                                | CIC Wednesday full day                                          |
-| Topic partitions    | 1 (global order preserved)                                                           | 1, 3, 6                                                         |
-| Micro-batch trigger | 1 s, 5 s, 30 s                                                                       | 1 s, 5 s                                                        |
-| Replay speed        | ×60 (CIC), ×3600 (Kyoto)                                                             | Max sustainable                                                 |
-| Metrics             | Δ macro-F1 vs. simulator, Δ regret, alarm-time differences                           | Events/s, end-to-end p50/p95/p99 latency, consumer lag, CPU/RAM |
-| Acceptance          | Mean absolute Δ windowed macro-F1 ≤ 0.01 at a 1 s trigger; gap reported for 5 s/30 s | Report only (no threshold); identify the bottleneck service     |
+|                     | E5 Parity                                                                                                                                               | E6 Throughput/latency                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Data                | CIC: Wednesday 09:00–10:00 local (12:00–13:00 UTC; contains the Slowloris onset); Kyoto: first 30 days of the streaming phase                           | CIC Wednesday, full UTC day                                                                                                       |
+| Transports          | Kafka (+ Spark) **and** the deterministic memory runtime (ADR-017)                                                                                      | Kafka (+ Spark)                                                                                                                   |
+| Topic partitions    | 1 (global order preserved)                                                                                                                              | 1, 3, 6 (scoring path only)                                                                                                       |
+| Micro-batch trigger | 1 s, 5 s, 30 s                                                                                                                                          | 1 s, 5 s                                                                                                                          |
+| Scorer              | `foreach_batch`                                                                                                                                         | `foreach_batch` vs. `map_in_pandas` (ADR-008)                                                                                     |
+| Replay speed        | ×60 (CIC), ×3600 (Kyoto)                                                                                                                                | max                                                                                                                               |
+| Metrics             | Δ windowed macro-F1 vs. the simulator (mean, p95, max), decision disagreement, Δ errors (= Δ regret), alarm/promotion time differences, model staleness | Flows/s, scoring and end-to-end latency p50/p95/p99, consumer lag per service (scorer: raw − scored offsets), CPU/RSS per process |
+| Acceptance          | Mean abs Δ windowed macro-F1 ≤ 0.01 at a 1 s trigger (Kafka); gap reported for 5 s/30 s                                                                 | Report only; the service with the largest lag is the bottleneck                                                                   |
+
+**Decomposing the deployment gap.** The memory runtime emulates a trigger `T` at
+speed `S` exactly: micro-batches of `W = T·S` event seconds, each scored at the
+end of its interval by the model of that moment, with its queries issued only
+afterwards. Its gap is the part due to micro-batching alone (zero processing
+latency); the Kafka run adds asynchrony on top. With `W = 0` the memory runtime
+reproduces the simulator flow by flow, which is the correctness test of the
+stream services. Single runs have a **phase** effect (where a promotion falls
+inside a batch: on a synthetic pilot one promotion went live 8 s late on Kafka
+and 175 s late in memory at `W = 300 s`), so E5 is summarised over seeds and
+onsets.
 
 The **deployment gap** (how much results drift as the micro-batch interval
 grows) is a finding in itself. Model updates in production are batched, which
@@ -1021,160 +1034,192 @@ order** and documented:
 
 ## 13. Streaming deployment architecture (Kafka–Spark)
 
+The stream mode is the simulator's components distributed over Kafka topics.
+Every service wraps a library class (built by the same `simulate/builder.py` for
+the same config and seed) and exchanges JSON messages; nothing about the science
+is reimplemented (ADR-002, ADR-016).
+
 ### 13.1 Topology
 
 ```mermaid
 flowchart LR
   PQ[(Parquet)] --> REP[replayer]
-  REP -- flows.raw --> SC["scorer<br/>Spark Structured Streaming<br/>foreachBatch"]
+  REP -- flows.raw --> SC["scorer<br/>Spark Structured Streaming<br/>foreachBatch | mapInPandas"]
   REP -- sim.clock --> ORA
-  REP -- sim.clock --> POLC
   SC -- flows.scored --> SEL[selector]
   SC -- flows.scored --> DM[drift-monitor]
   SC -- flows.scored --> SINK[metrics-sink]
-  SEL -- labels.requests --> ORA["label-oracle<br/>(delay heap,<br/>ground truth lookup)"]
-  ORA -- labels.delayed --> UPD[updater]
+  SEL -- labels.requests --> ORA["label-oracle<br/>(delay heap,<br/>ground truth from Parquet)"]
+  ORA -- "labels.delayed<br/>(labels + watermarks)" --> POLC[policy-controller]
   ORA -- labels.delayed --> DM
   ORA -- labels.delayed --> SINK
-  DM -- drift.events --> POLC[policy-controller]
-  POLC -- control.commands --> UPD
+  DM -- drift.events --> POLC
+  POLC -- control.commands --> UPD[updater]
   POLC -- control.commands --> SEL
-  UPD -- "snapshot + alias" --> MLF[(MLflow registry)]
+  POLC -- control.commands --> DM
+  UPD -- "snapshot + pointer" --> REG[(champion store<br/>file or MLflow registry)]
+  UPD -- model.updates --> POLC
+  UPD -- model.updates --> DM
   UPD -- model.updates --> SINK
-  MLF -. "load champion<br/>on version change" .-> SC
-  SINK --> OUT[(results/stream/*.parquet)]
+  REG -. "poll pointer once per<br/>micro-batch; reload on change" .-> SC
+  SINK --> OUT[(results/stream/…/topics/*.parquet)]
 ```
+
+Two decisions shape the graph (ADR-015). The **oracle is the clock authority**
+for label-driven services: after every `sim.clock` tick `T` it publishes the
+labels it released and then a watermark `T` on the same single-partition topic,
+so a consumer processes ticks at `T` after every release `≤ T`. The **policy
+controller is the single owner of the policy**: label actions (`buffer`,
+`learn_one`), retrains, resets and bursts all leave it as `control.commands`,
+and the updater only executes them.
 
 ### 13.2 Services
 
-| Service                        | Tech                                                                                   | Responsibility                                                                                                                         | State                             | Reused library class          |
-| ------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------- |
-| `kafka`                        | Apache Kafka (KRaft, single node; image tag pinned)                                    | Message bus                                                                                                                            | Log                               | —                             |
-| `kafka-init`                   | Kafka CLI                                                                              | Create the topics (§13.3)                                                                                                              | —                                 | —                             |
-| `spark-master`, `spark-worker` | Apache Spark (version pinned; `spark-sql-kafka-0-10` matching the Spark/Scala version) | Run the scorer                                                                                                                         | Checkpoints                       | —                             |
-| `mlflow`                       | MLflow server (SQLite backend, local artefact volume)                                  | Experiment tracking + model registry                                                                                                   | DB + artefacts                    | —                             |
-| `replayer`                     | Python, `confluent-kafka`                                                              | Read Parquet in event-time order; strip `y`/`family`; emit flows at speed ×S; emit `sim.clock` ticks                                   | Cursor                            | `data.loaders`                |
-| `scorer`                       | PySpark Structured Streaming                                                           | Parse flows; in `foreachBatch`: reload the champion model if its version changed, score with pandas, publish `flows.scored`            | Model in driver; Spark checkpoint | `Learner`                     |
-| `selector`                     | Python                                                                                 | Token bucket + selection rule; publish `labels.requests`                                                                               | Bucket, uncertainty threshold     | `QuerySelector`               |
-| `label-oracle`                 | Python                                                                                 | Look up ground truth by `flow_id` (from Parquet, **never** from Kafka); hold labels in a heap; release when `sim.clock ≥ release_time` | Heap                              | `LabelOracle`                 |
-| `updater`                      | Python                                                                                 | Apply `LearnOne` / `Buffer` / `Retrain`; run the promotion gate; register snapshots in MLflow; publish `model.updates`                 | Learner, buffer                   | `Learner`, `AdaptationPolicy` |
-| `drift-monitor`                | Python                                                                                 | Feed scores to unsupervised detectors and error bits (from labels) to supervised detectors; publish `drift.events`                     | Detector windows                  | `DriftDetector`               |
-| `policy-controller`            | Python                                                                                 | Turn alarms and ticks into `control.commands` (retrain, burst, reset)                                                                  | Policy state                      | `AdaptationPolicy`            |
-| `metrics-sink`                 | Python                                                                                 | Persist every topic to Parquet for offline evaluation with the **same** `evaluation` module                                            | Files                             | `Evaluator` (offline)         |
-| `prometheus`, `grafana` _(P2)_ | —                                                                                      | Live dashboards: lag, throughput, alarms                                                                                               | —                                 | —                             |
+| Service                                          | Tech                                                            | Responsibility                                                                                                                                                          | State            | Library class                    |
+| ------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | -------------------------------- |
+| `kafka`                                          | Apache Kafka 4.1 (KRaft, single node)                           | Message bus                                                                                                                                                             | Log              | —                                |
+| `kafka-init`                                     | Kafka CLI                                                       | Create the base topics (§13.3)                                                                                                                                          | —                | —                                |
+| `spark-master`, `spark-worker`                   | Spark 4.3 (`driftstream-spark` image)                           | Cluster mode for the scorer                                                                                                                                             | —                | —                                |
+| `mlflow`                                         | MLflow 3.18 (SQLite, served artefacts)                          | Tracking + model registry                                                                                                                                               | DB + artefacts   | —                                |
+| `replayer`                                       | Python, `confluent-kafka`                                       | Parquet → `flows.raw` in event-time order, labels stripped; `sim.clock` before a flow whenever the clock is `clock_seconds` behind; pacing ×S                           | Cursor           | `data.loaders`                   |
+| `scorer`                                         | PySpark Structured Streaming (or the Python micro-batch scorer) | Per micro-batch: read the champion pointer, reload only if it moved, score, publish `flows.scored` with `(model_version, model_revision)`                               | Spark checkpoint | `Learner`                        |
+| `selector`                                       | Python                                                          | Token bucket + query rule on every scored flow; `burst` commands                                                                                                        | Bucket           | `QuerySelector`                  |
+| `label-oracle`                                   | Python                                                          | Ground truth by `flow_id` from Parquet (never Kafka); heap; release at `sim.clock ≥ release_time` (or at once for late requests); watermarks                            | Heap             | `LabelOracle`                    |
+| `drift-monitor`                                  | Python                                                          | Scores (and stored features, MMD) → unsupervised detectors; label error bits → supervised detectors; reset on `reset` commands and when a promoted version first scores | Detector windows | `DriftDetector`                  |
+| `policy-controller`                              | Python                                                          | Labels, watermarks (ticks), alarms → one `control.commands` message per decision; buffer mirror for `labels_since`                                                      | Policy, mirror   | `AdaptationPolicy`               |
+| `updater`                                        | Python                                                          | Execute commands; retrain/gate/promote; publish champion snapshots (promotions, and online revisions at most every `publish_seconds`)                                   | Learner, buffer  | `ModelLifecycle`                 |
+| `metrics-sink`                                   | Python                                                          | Persist every topic to Parquet (+ `sink_wall_ms`) for offline evaluation with the **same** evaluator                                                                    | Rows             | `PrequentialEvaluator` (offline) |
+| `prometheus`, `grafana`, `kafka-exporter` _(P2)_ | —                                                               | Lag, throughput, alarms, model updates                                                                                                                                  | —                | —                                |
 
 ### 13.3 Topics
 
-| Topic              | Key          | Partitions (parity / perf) | Retention | Producer → Consumers                                 |
-| ------------------ | ------------ | -------------------------- | --------- | ---------------------------------------------------- |
-| `flows.raw`        | `flow_id`    | 1 / 3–6                    | 24 h      | replayer → scorer                                    |
-| `flows.scored`     | `flow_id`    | 1 / 3–6                    | 24 h      | scorer → selector, drift-monitor, metrics-sink       |
-| `labels.requests`  | `flow_id`    | 1                          | 7 d       | selector → label-oracle                              |
-| `labels.delayed`   | `flow_id`    | 1                          | 7 d       | label-oracle → updater, drift-monitor, metrics-sink  |
-| `drift.events`     | detector     | 1                          | 30 d      | drift-monitor → policy-controller, metrics-sink      |
-| `control.commands` | command type | 1                          | 30 d      | policy-controller → updater, selector                |
-| `model.updates`    | `model_name` | 1                          | 30 d      | updater → metrics-sink (scorer polls the registry)   |
-| `sim.clock`        | constant     | 1                          | 24 h      | replayer → label-oracle, policy-controller, selector |
+| Topic              | Key                          | Partitions (parity / perf) | Retention | Producer → Consumers                                               |
+| ------------------ | ---------------------------- | -------------------------- | --------- | ------------------------------------------------------------------ |
+| `flows.raw`        | `flow_id`                    | 1 / 3–6                    | 1 d       | replayer → scorer                                                  |
+| `flows.scored`     | `flow_id`                    | 1 / 3–6                    | 1 d       | scorer → selector, drift-monitor, metrics-sink                     |
+| `labels.requests`  | `flow_id`                    | 1                          | 7 d       | selector → label-oracle, metrics-sink                              |
+| `labels.delayed`   | `flow_id` (watermarks: time) | 1                          | 7 d       | label-oracle → policy-controller, drift-monitor, metrics-sink      |
+| `drift.events`     | detector                     | 1                          | 30 d      | drift-monitor → policy-controller, metrics-sink                    |
+| `control.commands` | source                       | 1                          | 30 d      | policy-controller → updater, selector, drift-monitor, metrics-sink |
+| `model.updates`    | model name                   | 1                          | 30 d      | updater → policy-controller, drift-monitor, metrics-sink           |
+| `sim.clock`        | seq                          | 1                          | 1 d       | replayer → label-oracle                                            |
 
-Stateful services (selector, oracle, updater, drift monitor, policy) consume
-single-partition topics, so the order is global and the logic stays identical to
-the simulator. Only the stateless scoring path is scaled with partitions (E6).
+`deploy/topics.py` is the single source of truth (`kafka/create-topics.sh` is
+checked against it). Every run creates its own copies (`<prefix>.<topic>`) and
+consumer groups (`<prefix>.<service>`) and deletes them afterwards, so runs
+never read each other. Stateful services read single-partition topics (ADR-009);
+only the stateless scoring path is partitioned in E6.
 
 ### 13.4 Message schemas
 
-JSON, validated with pydantic models in `deploy/schemas.py`. Every message
-carries `schema_version`.
+JSON validated with pydantic v2 models in `deploy/schemas.py` (`extra="forbid"`,
+`schema_version: 1`; non-finite floats as `NaN`).
 
 ```json
-// flows.raw
+// flows.raw — no y, no family (ADR-010)
 {"schema_version": 1, "flow_id": 123, "event_time": 1499173200.12,
- "dataset": "cicids2017", "features": {"f_flow_duration": 512.0, "...": 0}}
+ "dataset": "cicids2017", "features": {"f_flow_duration": 512.0, "...": 0},
+ "emitted_wall_ms": 1795626232000}
 
 // flows.scored
-{"schema_version": 1, "flow_id": 123, "event_time": 1499173200.12,
- "score": 0.83, "pred": 1, "model_version": 7, "scored_wall_ms": 1732...}
+{"flow_id": 123, "event_time": 1499173200.12, "score": 0.83, "pred": 1,
+ "model_version": 7, "model_revision": 0, "emitted_wall_ms": …, "scored_wall_ms": …}
 
 // labels.requests
-{"schema_version": 1, "flow_id": 123, "event_time": 1499173200.12,
- "score": 0.51, "pred": 1, "model_version": 7, "reason": "uncertainty",
- "requested_at": 1499173200.12}
+{"flow_id": 123, "event_time": …, "score": 0.51, "pred": 1,
+ "reason": "uncertainty", "burst": false, "model_version": 7, "requested_wall_ms": …}
 
-// labels.delayed
-{"schema_version": 1, "flow_id": 123, "event_time": 1499173200.12,
- "release_time": 1499175000.12, "y": 1, "pred": 1, "score": 0.51,
- "reason": "uncertainty"}
+// labels.delayed — two record types
+{"type": "label", "flow_id": 123, "event_time": …, "release_time": …,
+ "y": 1, "pred": 1, "score": 0.51, "reason": "uncertainty"}
+{"type": "watermark", "event_time": 1499175000.0, "final": false, "n_flows": null}
 
 // drift.events
-{"schema_version": 1, "detector": "ks_scores", "detected_at": 1499180000.0,
- "estimated_change_time": 1499179000.0, "statistic": 0.21, "p_value": 1e-6}
+{"seq": 4, "detector": "ks_scores", "kind": "unsupervised", "detected_at": …,
+ "estimated_change_time": …, "statistic": 0.21, "p_value": 1e-6}
 
-// control.commands
-{"schema_version": 1, "cmd": "retrain", "since": 1499179000.0}
-{"schema_version": 1, "cmd": "burst", "factor": 5, "until": 1499190000.0}
+// control.commands — one policy decision, actions in the policy's order
+{"seq": 17, "now": 1499180000.0, "source": "label", "final": false,
+ "actions": [{"cmd": "buffer", "label": {…}},
+             {"cmd": "retrain", "since": 1499179000.0, "reason": "alarm",
+              "gate": {"holdout_fraction": 0.2, "epsilon_gate": 0.01,
+                       "fpr_slack": 0.01, "min_holdout": 100}}]}
 
-// model.updates
-{"schema_version": 1, "model_name": "driftstream-arf", "version": 8,
- "promoted": true, "gate": {"candidate_f1": 0.91, "champion_f1": 0.88}}
+// model.updates — kind: promotion | revision | gate
+{"seq": 3, "model_name": "driftstream-<run>", "kind": "promotion",
+ "version": 8, "revision": 0, "registered_at": …, "n_train": 512,
+ "since": …, "decision": "promote", "gate": {"candidate_f1": 0.91, "champion_f1": 0.88}}
 
 // sim.clock
-{"schema_version": 1, "event_time": 1499173260.0, "wall_ms": 1732...}
+{"seq": 901, "event_time": 1499173260.0, "wall_ms": …, "final": false, "n_flows": null}
 ```
 
-The updater obtains feature vectors for labelled flows through the oracle, which
-reads them from the same Parquet file as the ground truth. This keeps
-`labels.delayed` small; the cost is documented as a simplification of the
-testbed.
+Labels carry no features: the updater and the drift monitor look them up in the
+same Parquet data by `flow_id` (features only; the oracle is the only service
+that holds ground truth).
 
 ### 13.5 Time semantics
 
-- **Event time** (from the dataset) drives all scientific logic: label release,
-  periodic policies, detector windows, burst horizons.
-- **Wall time** is used only for performance metrics (latency, throughput).
-- The replayer maps event time to wall time with a speed factor `S`; `sim.clock`
-  ticks every `tick_seconds` of event time.
-- Spark uses `event_time` as an event-time column with a watermark (default 2
-  min of event time) for any windowed aggregation. Scoring itself is stateless
-  per record.
+- **Event time** drives every scientific decision: label release, policy ticks
+  (from oracle watermarks, every `run.tick_seconds`), detector windows, burst
+  horizons, the bucket.
+- **Wall time** is used only for performance metrics.
+- The replayer maps event time to wall time with speed `S`
+  (`stream.replay_speed`, or `max`); a micro-batch trigger of `T` wall seconds
+  therefore covers `W = T·S` seconds of event time.
+- Spark's event-time watermark (`stream.watermark_seconds`) applies only to
+  windowed aggregations; scoring is stateless per record.
 
 ### 13.6 Delivery semantics and fault tolerance
 
 - Producers: `enable.idempotence=true`, `acks=all`.
-- Consumers: at-least-once; **idempotent processing** through a bounded LRU of
-  recently processed `flow_id`s in each stateful service.
-- Scorer: Spark checkpoint directory per run, so a restart resumes from the
-  committed offsets.
-- Stateful Python services snapshot their state every N messages to
-  `results/stream/<run>/state/` (enough for a test restart; no HA).
+- Consumers: at-least-once (auto-commit off). Every message has an idempotency
+  key (`flow_id` or a producer `seq`); each service skips keys it processed
+  recently (bounded LRU), so repeats have no effect.
+- Order of a step: process the batch → publish → flush (acks) → commit.
+- With `state_dir`, a service snapshots its state every N records and commits
+  **only** right after a snapshot; a restart restores the snapshot, re-reads
+  from the commit and regenerates identical outputs (same `seq`), which the
+  consumers drop: exactly-once effect per message (tested on the in-memory bus;
+  no HA).
+- Scorer: Spark checkpoint per run; a replayed batch re-publishes the same
+  `flow_id`s.
 
 ### 13.7 Scorer design detail
 
 ```python
-def process_batch(df: DataFrame, batch_id: int) -> None:
-    global MODEL, MODEL_VERSION
-    v = registry.champion_version("driftstream-arf")
-    if v != MODEL_VERSION:
-        MODEL, MODEL_VERSION = registry.load(v), v  # driver-side
-    pdf = df.toPandas()  # micro-batch
-    scores = [MODEL.predict_proba_one(x) for x in to_dicts(pdf)]
-    out = build_scored(pdf, scores, MODEL_VERSION)
-    producer.produce_many("flows.scored", out)
+def foreach_batch(df, batch_id):
+    pdf = df.toPandas().sort_values(["partition", "offset"])
+    flows = [FlowRaw.model_validate_json(v) for v in pdf["value"]]
+    for msg in core.score(flows):  # ScoringCore: pointer poll,
+        producer.produce(scored, msg)  # reload on change, batch score
+    producer.flush()
 ```
 
-- Driver-side scoring is a deliberate choice: River models are small, stateful
-  Python objects, and broadcasting them per batch would only add overhead. With
-  3–6 partitions in E6, a `mapInPandas` variant that ships a broadcast snapshot
-  is benchmarked as an alternative (ADR-008).
-- The model version used for each score is recorded, so parity analysis can
-  attribute differences to update latency.
+- **foreach_batch** (default, ADR-008): driver-side scoring; frozen models use
+  `predict_proba_many` on the whole batch, online models score one flow at a
+  time (same values).
+- **map_in_pandas**: the driver broadcasts the champion snapshot when the
+  pointer moves; executors score partitions; Spark's Kafka sink writes
+  `flows.scored`. Benchmarked against the default in E6.
+- The Python micro-batch scorer (`stream.scorer: python`) runs the same
+  `ScoringCore` without Spark (memory runtime, E6 baseline, tests).
 
 ### 13.8 Local deployment
 
-- `deploy/docker/docker-compose.yml` with profiles: `core` (kafka, spark,
-  mlflow, services), `monitoring` (prometheus, grafana).
-- `make stream-up`, `make stream-run EXP=e5_parity_cic`, `make stream-down`.
-- Resource target: runs on a laptop with 16 GB RAM (Kafka 1 GB, Spark worker 4
-  GB, services ≈ 2 GB); the development laptop has 32 GB.
-- All ports bind to `127.0.0.1`.
+- `deploy/docker/docker-compose.yml`, images pinned by digest in `IMAGES.lock`;
+  profiles `core` (kafka, kafka-init, mlflow, spark-master, spark-worker),
+  `monitoring` (kafka-exporter, prometheus, grafana) and `apps` (a runner that
+  executes `driftstream stream …` inside the network). All ports bind to
+  `127.0.0.1`.
+- `make stream-up | stream-status | stream-smoke | stream-e5 | stream-e5-memory | stream-e6 | stream-down`.
+- Process model (ADR-018): the parent builds the topology once and spawns one
+  process per Python service; the Spark driver runs on the host in `local[k]`
+  mode by default (needs Java 17+), or in the runner with executors on the
+  worker.
+- Measured footprint of `core` at idle: ≈ 1.4 GB RAM (Kafka 0.5, MLflow 0.4 with
+  its job runner disabled, Spark master + worker 0.5). The `driftstream-spark`
+  image is ≈ 3.7 GB.
 
 ---
 
@@ -1196,9 +1241,13 @@ warm-up fit ──► v1 (champion) ──► labels arrive ──► candidate 
 
 - **Simulate mode:** an in-memory registry with the same interface, so the logic
   is identical.
-- **Stream mode:** MLflow Model Registry with aliases (`champion`, `candidate`).
-  River models are serialised with `cloudpickle` inside a custom `mlflow.pyfunc`
-  wrapper; scikit-learn models use `mlflow.sklearn`.
+- **Stream mode:** a _champion store_ holds snapshots and a pointer
+  `(version, revision)`: `version` changes on a promotion (the simulator's model
+  version), `revision` on a new snapshot of an online learner within a version.
+  Two implementations: a directory with atomic pointer updates (default) and the
+  MLflow Model Registry, where every promotion is a model version with alias
+  `champion` and revisions only update its `revision` tag. Snapshots are
+  `cloudpickle` blobs (trusted artefacts only, §17).
 - Every model version records: training label count, the `since`/`until` event
   times, parent version, gate metrics and the config hash.
 
@@ -1261,18 +1310,22 @@ example).
 
 ### 15.4 Correctness safeguards (automated tests)
 
-| Safeguard          | Test                                                                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No label leakage   | AST scan: only `evaluation/` and `oracle/` open `allow_labels`; `Flow.y` raises `LabelLeakError` outside it, and a full simulation runs with the guard closed |
-| Budget constraint  | Property test (Hypothesis): for random streams, labels spent ≤ $B \cdot i + C$ for every prefix                                                               |
-| Delay causality    | No `DelayedLabel` is applied before `release_time` (property test)                                                                                            |
-| Event ordering     | Ties resolved as specified in §7.1                                                                                                                            |
-| Determinism        | The same config + seed gives byte-identical `summary.json` twice in a row                                                                                     |
-| Parity with River  | A reference loop on River's `simulate_qa` gives the engine's scores bit for bit at `B = 1`                                                                    |
-| ADWIN rule         | A Python port using `theory.adwin_replay.cut_threshold` fires on the same indices as River's ADWIN                                                            |
-| Theory floor       | Property test: no policy formula in `theory.bounds` beats the recovery floor                                                                                  |
-| Temporal integrity | ETL asserts monotonic `event_time`; no imputation statistic is computed from post-warm-up data                                                                |
-| Feature leakage    | Kyoto ETL asserts that the detector-output columns and IPs are absent                                                                                         |
+| Safeguard            | Test                                                                                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No label leakage     | AST scan: only `evaluation/` and `oracle/` open `allow_labels`; `Flow.y` raises `LabelLeakError` outside it, and a full simulation runs with the guard closed                                |
+| Budget constraint    | Property test (Hypothesis): for random streams, labels spent ≤ $B \cdot i + C$ for every prefix                                                                                              |
+| Delay causality      | No `DelayedLabel` is applied before `release_time` (property test)                                                                                                                           |
+| Event ordering       | Ties resolved as specified in §7.1                                                                                                                                                           |
+| Determinism          | The same config + seed gives byte-identical `summary.json` twice in a row                                                                                                                    |
+| Parity with River    | A reference loop on River's `simulate_qa` gives the engine's scores bit for bit at `B = 1`                                                                                                   |
+| ADWIN rule           | A Python port using `theory.adwin_replay.cut_threshold` fires on the same indices as River's ADWIN                                                                                           |
+| Theory floor         | Property test: no policy formula in `theory.bounds` beats the recovery floor                                                                                                                 |
+| Temporal integrity   | ETL asserts monotonic `event_time`; no imputation statistic is computed from post-warm-up data                                                                                               |
+| Feature leakage      | Kyoto ETL asserts that the detector-output columns and IPs are absent                                                                                                                        |
+| Stream ≡ simulator   | With one flow per micro-batch the stream services on the in-memory bus give the simulator's scores, model versions, alarms, promotions, gate decisions and labels exactly (3 configurations) |
+| No labels in Kafka   | `FlowRaw` has no ground-truth field and rejects extra fields; only the oracle service holds flows with labels                                                                                |
+| Idempotent consumers | Redelivered messages are skipped; a restart from a snapshot is exactly-once in effect                                                                                                        |
+| Deployment files     | Every image pinned and locked, every port on 127.0.0.1, topic script = `deploy/topics.py`, Spark connector = PySpark version                                                                 |
 
 ### 15.5 Re-running everything
 
@@ -1369,21 +1422,25 @@ source-verification checklist).
 Full ADRs live in `docs/adr/`. Each has the format: Context → Decision →
 Consequences → Alternatives considered.
 
-| ADR     | Decision                                                                                                 | Main reason                                             |
-| ------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| ADR-001 | Science runs in a deterministic discrete-event simulator; Kafka–Spark is used for parity and feasibility | Hundreds of runs must be fast and bit-reproducible      |
-| ADR-002 | One core library shared by both modes                                                                    | No duplicated logic; parity is meaningful               |
-| ADR-003 | River for online learning and detectors; scikit-learn for batch                                          | Mature, well-cited (Montiel et al. 2021), Python-native |
-| ADR-004 | Use only the corrected CIC-IDS2017 (CNS 2022 release); never the original CSVs                           | Documented labelling and construction errors            |
-| ADR-005 | Kyoto 2006+ with the detector-output columns removed                                                     | Prevents label leakage                                  |
-| ADR-006 | Token-bucket budget with burst support                                                                   | Hard prefix guarantee + enables the burst policy        |
-| ADR-007 | Supervised detectors consume only the random share of labels                                             | Unbiased error estimate (H5 trade-off)                  |
-| ADR-008 | Driver-side scoring in `foreachBatch` (benchmarked against `mapInPandas`)                                | Small stateful Python models; simplicity                |
-| ADR-009 | Single-partition topics for stateful services                                                            | Global order = same semantics as the simulator          |
-| ADR-010 | Labels never travel in `flows.raw`; the oracle reads ground truth from storage                           | Realism; the scorer cannot leak labels                  |
-| ADR-011 | Hydra configs + config hashing; MLflow for tracking                                                      | Sweeps, provenance, portfolio-grade MLOps               |
-| ADR-012 | Pre-register H1–H4 before running E1/E2                                                                  | Prevents HARKing; strengthens the essay                 |
-| ADR-013 | PySpark batch for Kyoto ETL and an optional sweep runner                                                 | Large raw files; legitimate parallel workload           |
+| ADR     | Decision                                                                                                 | Main reason                                                                   |
+| ------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| ADR-001 | Science runs in a deterministic discrete-event simulator; Kafka–Spark is used for parity and feasibility | Hundreds of runs must be fast and bit-reproducible                            |
+| ADR-002 | One core library shared by both modes                                                                    | No duplicated logic; parity is meaningful                                     |
+| ADR-003 | River for online learning and detectors; scikit-learn for batch                                          | Mature, well-cited (Montiel et al. 2021), Python-native                       |
+| ADR-004 | Use only the corrected CIC-IDS2017 (CNS 2022 release); never the original CSVs                           | Documented labelling and construction errors                                  |
+| ADR-005 | Kyoto 2006+ with the detector-output columns removed                                                     | Prevents label leakage                                                        |
+| ADR-006 | Token-bucket budget with burst support                                                                   | Hard prefix guarantee + enables the burst policy                              |
+| ADR-007 | Supervised detectors consume only the random share of labels                                             | Unbiased error estimate (H5 trade-off)                                        |
+| ADR-008 | Driver-side scoring in `foreachBatch` (benchmarked against `mapInPandas`)                                | Small stateful Python models; simplicity                                      |
+| ADR-009 | Single-partition topics for stateful services                                                            | Global order = same semantics as the simulator                                |
+| ADR-010 | Labels never travel in `flows.raw`; the oracle reads ground truth from storage                           | Realism; the scorer cannot leak labels                                        |
+| ADR-011 | Hydra configs + config hashing; MLflow for tracking                                                      | Sweeps, provenance, portfolio-grade MLOps                                     |
+| ADR-012 | Pre-register H1–H4 before running E1/E2                                                                  | Prevents HARKing; strengthens the essay                                       |
+| ADR-013 | PySpark batch for Kyoto ETL and an optional sweep runner                                                 | Large raw files; legitimate parallel workload                                 |
+| ADR-015 | Oracle watermarks on `labels.delayed`; the policy controller is the single owner of the policy           | Simulator event order across services; one place for policy state             |
+| ADR-016 | One `ModelLifecycle` class for the engine and the updater                                                | No duplicated retrain/gate logic; byte-identical simulator outputs            |
+| ADR-017 | Deterministic in-memory transport for the stream topology                                                | Exact `W = 0` equivalence test; isolates the micro-batch part of the gap      |
+| ADR-018 | Spawned service processes; Spark driver on the host by default, cluster mode via the runner              | Fork deadlocks (OpenMP, librdkafka); matching Python for driver and executors |
 
 ---
 

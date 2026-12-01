@@ -202,6 +202,7 @@ driftstream-ids/
 │       │   ├── splits.py             # Warm-up / streaming split per dataset
 │       │   ├── subsample.py          # Deterministic hash-based subsampling
 │       │   ├── injection.py          # E3: held-out family spliced in at prevalence π
+│       │   ├── slicing.py            # E5/E6: event-time slices of the streaming phase
 │       │   └── synthetic.py          # Recoverable Gaussian shift; SEA switch
 │       │
 │       ├── etl/
@@ -247,6 +248,7 @@ driftstream-ids/
 │       ├── simulate/
 │       │   ├── events.py             # Event kinds and their order at equal time
 │       │   ├── engine.py             # Discrete-event loop + action interpreter (§7)
+│       │   ├── lifecycle.py          # LabelBuffer + ModelLifecycle, shared with the updater (ADR-016)
 │       │   ├── builder.py            # Config → wired components; policy pairing
 │       │   ├── calibration.py        # eps0/eps1/KS distance/m_a on held-out seeds
 │       │   └── runner.py             # Run one config+seed; sweeps; skip if done
@@ -277,39 +279,48 @@ driftstream-ids/
 │       ├── tracking/
 │       │   └── mlflow_utils.py       # Logging runs/models (optional in simulate)
 │       │
-│       └── deploy/
-│           ├── schemas.py            # pydantic message models (ARCHITECTURE §13.4)
-│           ├── topics.py             # Topic names and settings
-│           ├── kafka_io.py           # Producer/consumer helpers, idempotency LRU
-│           ├── clock.py              # sim.clock handling
-│           ├── replayer.py           # Parquet → flows.raw + sim.clock
-│           ├── scorer_job.py         # Spark Structured Streaming (foreachBatch)
+│       └── deploy/                   # Stream mode (Phase 5, ARCHITECTURE §13)
+│           ├── schemas.py            # pydantic message models (§13.4), action ↔ command maps
+│           ├── topics.py             # Topic specs, codec, idempotency keys, run prefixes
+│           ├── bus.py                # Producer/consumer protocols, in-memory broker, DedupLRU
+│           ├── kafka_io.py           # confluent-kafka producer/consumer, topic admin, lag
+│           ├── service.py            # BaseService + ServiceLoop (dedup, snapshots, micro-batch)
+│           ├── clock.py              # Event-time pacing (×S), wall clock
+│           ├── champion.py           # Champion store protocol: memory + file implementations
+│           ├── registry_mlflow.py    # MLflow Model Registry champion store
+│           ├── replayer.py           # Flows → flows.raw + sim.clock (labels stripped)
+│           ├── scoring.py            # ScoringCore + Python micro-batch scorer
+│           ├── scorer_job.py         # Spark Structured Streaming (foreachBatch | mapInPandas)
 │           ├── selector_service.py
-│           ├── oracle_service.py
-│           ├── updater_service.py
+│           ├── oracle_service.py     # The only service holding ground truth; watermarks
 │           ├── drift_monitor_service.py
-│           ├── policy_service.py
+│           ├── policy_service.py     # Single owner of the policy (ADR-015)
+│           ├── updater_service.py    # Wraps simulate/lifecycle.ModelLifecycle (ADR-016)
 │           ├── metrics_sink.py       # Topics → Parquet (results/stream/…)
-│           └── registry_mlflow.py    # MLflow implementation of core.registry
+│           ├── wiring.py             # Config → services via simulate/builder.build
+│           ├── runtime.py            # Deterministic in-memory runtime (ADR-017)
+│           ├── kafka_runtime.py      # One spawned process per service + Spark subprocess
+│           ├── parity.py             # Offline evaluation + parity metrics (parity.json)
+│           └── experiment.py         # E5 (parity) and E6 (throughput) drivers, tab3
 │
 │       (Phase 0 status: every sub-package exists with its `__init__.py`;
 │        the module files listed above are added by their ROADMAP tasks.)
 │
 ├── deploy/                           # (Phase 5)
 │   └── docker/
-│       ├── docker-compose.yml        # Profiles: core, monitoring
-│       ├── IMAGES.lock               # Pinned image digests
-│       ├── Dockerfile.app            # Python services (uv-based image)
-│       ├── Dockerfile.spark          # Spark + PySpark + project wheel
+│       ├── docker-compose.yml        # Profiles: core, monitoring, apps
+│       ├── IMAGES.lock               # Pinned image digests (checked by a test)
+│       ├── Dockerfile.spark          # driftstream-spark: Spark 4.3 + Python 3.11 + project + Kafka jars
 │       ├── kafka/
-│       │   └── create-topics.sh      # Topics from ARCHITECTURE §13.3
+│       │   └── create-topics.sh      # Base topics of ARCHITECTURE §13.3
 │       ├── mlflow/
-│       │   └── entrypoint.sh
+│       │   └── entrypoint.sh         # SQLite backend, served artefacts, job runner off
 │       ├── prometheus/
-│       │   └── prometheus.yml        # (P2)
+│       │   └── prometheus.yml        # (P2) scrapes kafka-exporter
 │       └── grafana/
+│           ├── provisioning/         # (P2) datasource + dashboard provider
 │           └── dashboards/
-│               └── driftstream.json  # (P2)
+│               └── driftstream.json  # (P2) throughput, lag, alarms, model updates
 │
 ├── notebooks/                        # Percent-format .py (see §11) (Phase 2+)
 │   ├── 01_eda_cicids2017.py
@@ -342,7 +353,10 @@ driftstream-ids/
 │   │   ├── test_core_and_selection.py        # label guard, registry, seeds, bucket, selectors
 │   │   ├── test_oracle_learners_detectors.py # delays, oracle, ARF/HGB, ADWIN/DDM/KS/MMD
 │   │   ├── test_policies_evaluation.py       # policies, metrics, onsets, recovery, regret, writer
-│   │   └── test_engine_runner.py             # event order, promotion, gate, builder, runner, synthetic
+│   │   ├── test_engine_runner.py             # event order, promotion, gate, builder, runner, synthetic
+│   │   ├── test_deploy_core.py               # schemas round trip, topics, bus, dedup, snapshots, stores, replayer
+│   │   ├── test_deploy_services.py           # every stream service on a fake broker
+│   │   └── test_deploy_assets.py             # compose pins/ports, topic script, Spark connector, MLflow store
 │   ├── property/
 │   │   ├── test_theory_floor.py      # Floor holds; burst gain <= C/(B lambda) for any start
 │   │   └── test_simulator_invariants.py  # budget prefix, delay causality, event ordering
@@ -350,11 +364,12 @@ driftstream-ids/
 │   │   ├── test_simulator.py         # River parity at B = 1, no label leak, determinism, CLI sweep
 │   │   ├── test_real_data_runs.py    # E1 cells and E3 on the ETL'd CIC fixture
 │   │   ├── test_e0_pipeline.py       # calibrate → refs → runs → analyze e0
+│   │   ├── test_stream_memory.py     # W = 0 stream ≡ simulator, parity.json, slices, `stream run`
 │   │   ├── test_etl_cic_small.py     # CIC ETL on the generated fixture
 │   │   ├── test_etl_kyoto_small.py   # Kyoto ETL with a local Spark session
 │   │   └── test_notebooks_eda.py     # notebooks 01/02 run end to end
 │   ├── e2e/
-│   │   └── test_stream_smoke.py      # docker compose up → 1k flows → assertions
+│   │   └── test_stream_smoke.py      # running stack → 1k flows (Python and Spark scorers) → assertions
 │   (raw-data fixtures are generated in conftest.py: CIC weekday CSVs and
 │    Kyoto YYYYMMDD.txt files in the real formats; nothing committed)
 │
@@ -389,7 +404,12 @@ driftstream-ids/
 │   │   ├── 0010-labels-never-in-flows-topic.md
 │   │   ├── 0011-hydra-and-mlflow.md
 │   │   ├── 0012-preregistration.md
-│   │   └── 0013-pyspark-batch-etl.md
+│   │   ├── 0013-pyspark-batch-etl.md
+│   │   ├── 0014-rebaseline-for-december-deadline.md
+│   │   ├── 0015-oracle-watermarks-and-policy-owner.md
+│   │   ├── 0016-shared-model-lifecycle.md
+│   │   ├── 0017-memory-transport.md
+│   │   └── 0018-process-model-and-scorer-placement.md
 │   └── sources/                      # (Phase 7)
 │       ├── reading_list.md           # Candidate sources with status
 │       └── verification.md           # Checklist for ◐ references and legal dates
@@ -457,9 +477,14 @@ The Hydra config tree; every group maps to one component type. See §5.
 
 ### 3.5 `deploy/docker/`
 
-Container definitions and topic bootstrap for the stream mode. The images
-install the **same wheel** built from `src/` (`uv build`), so the services and
-the simulator always run identical library code.
+Container definitions and topic bootstrap for the stream mode. One custom image,
+`driftstream-spark`, installs the project from `src/` with the locked
+dependencies (`uv export --frozen`) on top of the pinned Spark image, so the
+Spark master, worker and the `apps` runner run the same library code as the
+simulator. The Python services normally run on the host from the uv environment
+(`driftstream stream run`); the runner runs them inside the compose network for
+a clean-room reproduction. An optional build secret `ca_bundle`
+(`DRIFTSTREAM_CA_BUNDLE=/path/ca.crt`) adds a CA for TLS-inspecting proxies.
 
 ### 3.6 `notebooks/`
 
@@ -666,26 +691,27 @@ with KS) before a sweep runs.
 Makefile. Commands that are not implemented yet exit with **code 3** and name
 the ROADMAP task that will implement them.
 
-| Command                                                                                                                 | What it does                                                                                                                     | Task        |
-| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `driftstream version`                                                                                                   | Print the package version                                                                                                        | ✅          |
-| `driftstream data download [--dataset cic\|kyoto\|all] [--strict] [--no-extract]`                                       | Download raw data, verify/record `CHECKSUMS.raw`, extract safely                                                                 | ✅          |
-| `driftstream data etl --dataset cic [overrides]`                                                                        | pandas ETL for CIC-IDS2017 improved                                                                                              | ✅          |
-| `driftstream data etl --dataset kyoto [--spark-master local[*]]`                                                        | PySpark ETL for Kyoto 2006+                                                                                                      | ✅          |
-| `driftstream data validate --dataset …`                                                                                 | 12 post-ETL checks; exit code 1 on any failure                                                                                   | ✅          |
-| `driftstream theory predict --rate … --eps0 … --eps1 … --m-a … --n-pre-flows … [--ks-distance …] [--out …] [overrides]` | Print (and save) the analytic predictions for a config as JSON                                                                   | ✅          |
-| `driftstream run [overrides] [--jobs N] [--force] [--dry-run]`                                                          | Run one config, or a sweep (`experiment=…` and/or `a,b` / `range(a,b)` values); invalid policy cells dropped, done cells skipped | ✅          |
-| `driftstream bench [overrides] [--n-samples N] [--max-flows N] [--out …]`                                               | Measure simulator throughput (flows/s); synthetic by default, `dataset=cicids2017` for real data                                 | ✅          |
-| `driftstream calibrate [overrides] [--seeds 100-104] [--out …] [-j N]`                                                  | Measure `eps0`, `eps1`, KS distance and `m_a` per (dataset, Δε, features, learner) cell and onset (prereg §4.3)                  | ✅          |
-| `driftstream analyze aggregate --experiment e1_cic_grid [--experiment …]`                                               | Runs → `results/aggregated/<exp>_summary.parquet`                                                                                | ✅          |
-| `driftstream analyze e0 [--runs-root …] [--calibration …]`                                                              | Theory vs. simulation on E0; E0 parts of H1–H4 → `e0_runs.parquet`, `e0_report.json`                                             | ✅          |
-| `driftstream analyze hypotheses`                                                                                        | Apply pre-registered H1–H5 decision rules                                                                                        | T6.2        |
-| `driftstream analyze figures` / `tables`                                                                                | Regenerate all essay figures/tables                                                                                              | T6.3 / T6.4 |
-| `driftstream stream up\|down\|status`                                                                                   | Docker compose lifecycle                                                                                                         | T5.1        |
-| `driftstream stream run --experiment e5_parity_cic`                                                                     | Replay through Kafka–Spark; sink to `results/stream/`                                                                            | T5.8        |
-| `driftstream stream compare --run …`                                                                                    | Parity metrics: stream vs. simulator                                                                                             | T5.6        |
-| `driftstream essay build [--format pdf\|docx]`                                                                          | Pandoc build                                                                                                                     | T7.8        |
-| `driftstream essay wordcount`                                                                                           | Word count excluding references                                                                                                  | T7.4        |
+| Command                                                                                                                 | What it does                                                                                                                                                                                         | Task        |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `driftstream version`                                                                                                   | Print the package version                                                                                                                                                                            | ✅          |
+| `driftstream data download [--dataset cic\|kyoto\|all] [--strict] [--no-extract]`                                       | Download raw data, verify/record `CHECKSUMS.raw`, extract safely                                                                                                                                     | ✅          |
+| `driftstream data etl --dataset cic [overrides]`                                                                        | pandas ETL for CIC-IDS2017 improved                                                                                                                                                                  | ✅          |
+| `driftstream data etl --dataset kyoto [--spark-master local[*]]`                                                        | PySpark ETL for Kyoto 2006+                                                                                                                                                                          | ✅          |
+| `driftstream data validate --dataset …`                                                                                 | 12 post-ETL checks; exit code 1 on any failure                                                                                                                                                       | ✅          |
+| `driftstream theory predict --rate … --eps0 … --eps1 … --m-a … --n-pre-flows … [--ks-distance …] [--out …] [overrides]` | Print (and save) the analytic predictions for a config as JSON                                                                                                                                       | ✅          |
+| `driftstream run [overrides] [--jobs N] [--force] [--dry-run]`                                                          | Run one config, or a sweep (`experiment=…` and/or `a,b` / `range(a,b)` values); invalid policy cells dropped, done cells skipped                                                                     | ✅          |
+| `driftstream bench [overrides] [--n-samples N] [--max-flows N] [--out …]`                                               | Measure simulator throughput (flows/s); synthetic by default, `dataset=cicids2017` for real data                                                                                                     | ✅          |
+| `driftstream calibrate [overrides] [--seeds 100-104] [--out …] [-j N]`                                                  | Measure `eps0`, `eps1`, KS distance and `m_a` per (dataset, Δε, features, learner) cell and onset (prereg §4.3)                                                                                      | ✅          |
+| `driftstream analyze aggregate --experiment e1_cic_grid [--experiment …]`                                               | Runs → `results/aggregated/<exp>_summary.parquet`                                                                                                                                                    | ✅          |
+| `driftstream analyze e0 [--runs-root …] [--calibration …]`                                                              | Theory vs. simulation on E0; E0 parts of H1–H4 → `e0_runs.parquet`, `e0_report.json`                                                                                                                 | ✅          |
+| `driftstream analyze hypotheses`                                                                                        | Apply pre-registered H1–H5 decision rules                                                                                                                                                            | T6.2        |
+| `driftstream analyze figures` / `tables`                                                                                | Regenerate all essay figures/tables                                                                                                                                                                  | T6.3 / T6.4 |
+| `driftstream stream up [--monitoring] [--no-build]` / `down [--volumes]`                                                | Docker compose lifecycle (profile `core`, + `monitoring`)                                                                                                                                            | ✅          |
+| `driftstream stream status`                                                                                             | Kafka and MLflow reachability (exit 1 if down)                                                                                                                                                       | ✅          |
+| `driftstream stream run [overrides] [--transport kafka,memory] [--triggers 1,5,30] [--seeds 0-2] [--force]`             | E5: simulator reference + one stream run per transport × trigger → `parity.json`, `parity_summary.csv`; E6 (`partitions_levels` in the experiment): perf grid → `results/tables/tab3_stream_perf.md` | ✅          |
+| `driftstream stream compare --run <dir> --sim <dir>`                                                                    | Offline evaluation + parity of one stream run                                                                                                                                                        | ✅          |
+| `driftstream essay build [--format pdf\|docx]`                                                                          | Pandoc build                                                                                                                                                                                         | T7.8        |
+| `driftstream essay wordcount`                                                                                           | Word count excluding references                                                                                                                                                                      | T7.4        |
 
 ---
 
@@ -719,17 +745,24 @@ results/runs/e1_cic_grid/3f2a9c1d/seed=3/
 ### 7.3 Stream run directory
 
 ```text
-results/stream/e5_parity_cic/<config_hash>/seed=0/trigger=1s/
-├── config.yaml
-├── manifest.json          # + image digests, partitions, trigger, replay speed
-├── flows_scored.parquet
-├── labels_delayed.parquet
-├── drift_events.parquet
-├── model_updates.parquet
-├── perf.parquet           # Latency/throughput samples (E6)
-├── parity.json            # Output of `driftstream stream compare`
-├── state/                 # Service state snapshots
-└── _DONE
+results/stream/e5_parity_cic/
+├── parity_summary.csv                 # One row per (seed, transport, trigger)
+└── <config_hash>/seed=0/
+    ├── sim/…/seed=0/                  # Simulator reference (save_predictions)
+    ├── kafka/trigger=1s/              # One stream run (also memory/trigger=…)
+    │   ├── config.yaml
+    │   ├── manifest.json              # git, uv.lock, image digests, stream settings
+    │   ├── topics/<topic>.parquet     # Every topic, + sink_wall_ms
+    │   ├── eval/{metrics,events,predictions}.parquet  # Offline evaluation
+    │   ├── parity.json                # Output of the comparison (`stream compare`)
+    │   ├── stream_stats.json          # Per-service counters
+    │   ├── stats/<service>.json
+    │   ├── perf_samples.parquet       # Lag, CPU, RSS once per second (Kafka)
+    │   ├── registry/                  # File champion store (snapshots + pointer)
+    │   ├── spark-checkpoint/, scorer.log
+    │   └── _DONE
+    └── …
+results/stream/e6_throughput/<hash>/seed=0/p=3/trigger=1s/map_in_pandas/perf.json
 ```
 
 ### 7.4 Aggregated outputs
@@ -754,27 +787,31 @@ results/stream/e5_parity_cic/<config_hash>/seed=0/trigger=1s/
 
 `make help` lists every target with its description.
 
-| Target                                     | Command (summary)                                          | Expected duration*              |
-| ------------------------------------------ | ---------------------------------------------------------- | ------------------------------- |
-| `make setup`                               | `uv sync --all-groups --extra spark && pre-commit install` | minutes                         |
-| `make lint`                                | `ruff check . && ruff format --check . && lint-imports`    | seconds                         |
-| `make format`                              | `ruff check --fix . && ruff format .`                      | seconds                         |
-| `make typecheck`                           | `mypy` (packages configured in `pyproject.toml`)           | < 1 min                         |
-| `make test`                                | `pytest -m "not slow and not stream"`                      | < 2 min                         |
-| `make coverage`                            | Fast tests with a coverage report                          | < 2 min                         |
-| `make check`                               | `lint` + `typecheck` + `test` (what CI runs)               | < 3 min                         |
-| `make test-all`                            | `pytest` (includes integration + slow)                     | ~10 min                         |
-| `make data`                                | download + ETL + validate for both datasets                | 30–90 min (Kyoto ETL dominates) |
-| `make bench`                               | Simulator throughput benchmark                             | minutes                         |
-| `make e0`                                  | calibrate → refs → controls → grid → `analyze e0`          | ≈ 1 h on 16 workers             |
-| `make e0-sensitivity`                      | ADWIN δ and KS `w_test` sweeps (T4.7)                      | minutes                         |
-| `make e1` … `make e4`, `make e3-att`       | calibrate (E1–E3) → references → grids → variants          | see ARCHITECTURE §11.8          |
-| `make stream-up` / `stream-down`           | docker compose profile `core`                              | ~1 min                          |
-| `make stream-e5` / `stream-e6`             | Run the parity/throughput experiments                      | 30–120 min                      |
-| `make aggregate hypotheses figures tables` | Analysis pipeline                                          | minutes                         |
-| `make essay`                               | Build PDF (and DOCX if configured)                         | seconds                         |
-| `make all`                                 | Everything, in order                                       | ~1–2 days compute               |
-| `make clean-interim`                       | Remove `data/interim/`                                     | —                               |
+| Target                                             | Command (summary)                                                       | Expected duration*              |
+| -------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------- |
+| `make setup`                                       | `uv sync --all-groups --all-extras && pre-commit install`               | minutes                         |
+| `make lint`                                        | `ruff check . && ruff format --check . && lint-imports`                 | seconds                         |
+| `make format`                                      | `ruff check --fix . && ruff format .`                                   | seconds                         |
+| `make typecheck`                                   | `mypy` (packages configured in `pyproject.toml`)                        | < 1 min                         |
+| `make test`                                        | `pytest -m "not slow and not stream"`                                   | < 2 min                         |
+| `make coverage`                                    | Fast tests with a coverage report                                       | < 2 min                         |
+| `make check`                                       | `lint` + `typecheck` + `test` (what CI runs)                            | < 3 min                         |
+| `make test-all`                                    | `pytest` (includes integration + slow)                                  | ~10 min                         |
+| `make data`                                        | download + ETL + validate for both datasets                             | 30–90 min (Kyoto ETL dominates) |
+| `make bench`                                       | Simulator throughput benchmark                                          | minutes                         |
+| `make e0`                                          | calibrate → refs → controls → grid → `analyze e0`                       | ≈ 1 h on 16 workers             |
+| `make e0-sensitivity`                              | ADWIN δ and KS `w_test` sweeps (T4.7)                                   | minutes                         |
+| `make e1` … `make e4`, `make e3-att`               | calibrate (E1–E3) → references → grids → variants                       | see ARCHITECTURE §11.8          |
+| `make stream-up` / `stream-down` / `stream-status` | docker compose profile `core` (first build of the Spark image: ~10 min) | ~1 min                          |
+| `make stream-monitoring`                           | `core` + Prometheus/Grafana (127.0.0.1:3000)                            | ~1 min                          |
+| `make stream-smoke`                                | `pytest -m stream tests/e2e` on the running stack                       | ~1 min                          |
+| `make stream-e5`                                   | E5 on CIC and Kyoto slices, Kafka + memory, triggers 1/5/30 s           | ≈ 1 h                           |
+| `make stream-e5-memory`                            | E5 deterministic decomposition only (no docker)                         | minutes                         |
+| `make stream-e6`                                   | E6: partitions 1/3/6 × triggers 1/5 s × 2 scorer variants               | ≈ 1–2 h                         |
+| `make aggregate hypotheses figures tables`         | Analysis pipeline                                                       | minutes                         |
+| `make essay`                                       | Build PDF (and DOCX if configured)                                      | seconds                         |
+| `make all`                                         | Everything, in order                                                    | ~1–2 days compute               |
+| `make clean-interim`                               | Remove `data/interim/`                                                  | —                               |
 
 \*Durations are refined in ROADMAP Phase 3 after the benchmark.
 
@@ -803,21 +840,21 @@ whole `tests/` tree.
 
 ### 9.2 What every component must have
 
-| Component    | Minimum tests                                                                                                                            |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Repository   | First-line path comment in every file; CLI lists every planned command; every config option and experiment composes                      |
-| Token bucket | Prefix invariant (property); burst financing never exceeds the long-run budget                                                           |
-| Delay models | Mean matches `D` (statistical tolerance); non-negative; seeded reproducibility                                                           |
-| Label oracle | No release before `release_time`; FIFO among equal times; memory bounded                                                                 |
-| Selectors    | Spending rate converges to `B`; `ρ` split respected; reason tags correct                                                                 |
-| Detectors    | Detect a synthetic abrupt change; no alarm on a stationary stream at the configured α (false-alarm rate within tolerance)                |
-| Policies     | Pure function behaviour: given a context, they return the expected actions                                                               |
-| Metrics      | Hand-computed examples; censoring handled                                                                                                |
-| Regret       | Pairing by `flow_id`; zero when compared with itself                                                                                     |
-| Theory       | ADWIN port fires on the same indices as River; `n*` monotone in Δε and δ; mean-field ≈ Monte Carlo; no policy beats the floor (property) |
-| Engine       | Determinism; River parity at `B = 1`; no label leak                                                                                      |
-| ETL          | Fixture files → expected schema; leakage columns absent; monotonic time                                                                  |
-| Stream       | Smoke test: 1k flows end-to-end; all topics non-empty; labels released after delay                                                       |
+| Component    | Minimum tests                                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository   | First-line path comment in every file; CLI lists every planned command; every config option and experiment composes                                                  |
+| Token bucket | Prefix invariant (property); burst financing never exceeds the long-run budget                                                                                       |
+| Delay models | Mean matches `D` (statistical tolerance); non-negative; seeded reproducibility                                                                                       |
+| Label oracle | No release before `release_time`; FIFO among equal times; memory bounded                                                                                             |
+| Selectors    | Spending rate converges to `B`; `ρ` split respected; reason tags correct                                                                                             |
+| Detectors    | Detect a synthetic abrupt change; no alarm on a stationary stream at the configured α (false-alarm rate within tolerance)                                            |
+| Policies     | Pure function behaviour: given a context, they return the expected actions                                                                                           |
+| Metrics      | Hand-computed examples; censoring handled                                                                                                                            |
+| Regret       | Pairing by `flow_id`; zero when compared with itself                                                                                                                 |
+| Theory       | ADWIN port fires on the same indices as River; `n*` monotone in Δε and δ; mean-field ≈ Monte Carlo; no policy beats the floor (property)                             |
+| Engine       | Determinism; River parity at `B = 1`; no label leak                                                                                                                  |
+| ETL          | Fixture files → expected schema; leakage columns absent; monotonic time                                                                                              |
+| Stream       | Schema round trips; every service on a fake broker; one flow per micro-batch ≡ simulator (memory bus); e2e: 1k flows on real Kafka with the Python and Spark scorers |
 
 ### 9.3 Coverage target
 
@@ -1010,7 +1047,7 @@ dependencies = [
 
 [project.optional-dependencies]
 spark = ["pyspark"]                 # Kyoto ETL + scorer + sweep runner
-stream = ["confluent-kafka", "mlflow"]
+stream = ["confluent-kafka", "mlflow", "psutil"]  # services, registry, E6 probes
 tracking = ["mlflow"]
 
 [project.scripts]

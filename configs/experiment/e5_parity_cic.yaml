@@ -1,10 +1,16 @@
 # @package _global_
 # configs/experiment/e5_parity_cic.yaml
-# E5: streaming parity on a CIC Wednesday 09:00-10:00 slice (ARCHITECTURE.md §11.7).
+# E5: streaming parity on a CIC Wednesday slice (ARCHITECTURE.md §11.7).
+# The capture ran 09:00-17:00 local time (ADT, UTC-3) and the processed
+# timestamps are UTC, so 09:00-10:00 local is 12:00-13:00 UTC; the slice
+# contains the DoS Slowloris onset (09:47 local). Run with
+#   driftstream stream run experiment=e5_parity_cic --transport kafka,memory
 experiment: e5_parity_cic
 defaults:
     - override /dataset: cicids2017
-slice: { start: "2017-07-05T09:00:00Z", end: "2017-07-05T10:00:00Z" }
+slice: { start: "2017-07-05T12:00:00Z", end: "2017-07-05T13:00:00Z" }
+evaluation:
+    sample_every: 250 # finer series on a one-hour slice (same window)
 stream:
     partitions: 1
     replay_speed: 60

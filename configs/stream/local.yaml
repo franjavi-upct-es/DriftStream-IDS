@@ -1,7 +1,23 @@
 # configs/stream/local.yaml
-# Local Kafka-Spark testbed (ARCHITECTURE.md §13); bound to localhost.
+# Stream mode on the local testbed (ARCHITECTURE.md §13); bound to localhost.
+# transport: memory runs every service in one process on an in-memory bus
+# (deterministic); kafka uses the docker compose broker.
+transport: kafka
 bootstrap_servers: 127.0.0.1:9092
-partitions: 1
-trigger_seconds: 1
-replay_speed: 60
-watermark_seconds: 120
+partitions: 1 # scoring-path partitions (stateful topics: 1)
+trigger_seconds: 1 # micro-batch trigger, wall seconds
+replay_speed: 60 # event seconds per wall second, or "max"
+watermark_seconds: 120 # Spark event-time watermark (windowed aggs only)
+clock_seconds: 1.0 # max event-time gap between sim.clock ticks
+publish_seconds: 1.0 # min wall time between online-model revisions
+scorer: spark # spark | python (no Spark, same scoring core)
+scorer_variant: foreach_batch # foreach_batch | map_in_pandas (ADR-008)
+spark_master: local[2]
+spark_packages: org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0
+registry: file # file | mlflow | memory
+mlflow_uri: http://127.0.0.1:5000
+max_records: 5000 # records per poll of the Python services
+drain_seconds: 10 # wait for tail messages after the last score
+timeout_seconds: 7200 # abort a run that does not finish
+keep_topics: false # delete the run-scoped topics afterwards
+output_root: results/stream

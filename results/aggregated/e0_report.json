@@ -1,0 +1,85 @@
+{
+  "n_main_runs": 4320,
+  "budget_respected": true,
+  "H1": {
+    "n_runs": 2160,
+    "n_detected": 1624,
+    "detection_rate": 0.7518518518518519,
+    "beta_D": {
+      "estimate": 0.9353082127824548,
+      "ci_low": 0.8343027702593978,
+      "ci_high": 1.0363136553055117,
+      "p_value": 1.3022737421858238e-73
+    },
+    "beta_B": {
+      "estimate": 11.271720020869438,
+      "ci_low": 10.346328924510589,
+      "ci_high": 12.197111117228287,
+      "p_value": 5.798062089659716e-126
+    },
+    "median_rel_error": 0.12254580155254352,
+    "criterion_1": true,
+    "criterion_2": true,
+    "decision": "supported (E0 part)"
+  },
+  "H2": {
+    "n_runs": 2160,
+    "n_detected": 2160,
+    "beta_D_90ci": {
+      "estimate": 2.457750799753078e-17,
+      "ci_low": 1.623965796611508e-17,
+      "ci_high": 3.2915358028946476e-17,
+      "p_value": 1.2437317022538037e-06
+    },
+    "beta_B_90ci": {
+      "estimate": 5.724587470723463e-17,
+      "ci_low": 1.443506677775212e-17,
+      "ci_high": 1.0005668263671715e-16,
+      "p_value": 0.02784452512923637
+    },
+    "margins": {
+      "delay": 0.05,
+      "inv_rho_b": 5.0
+    },
+    "od3_half_widths": {
+      "delay": 8.337850031415698e-18,
+      "inv_rho_b": 4.2810807929482515e-17
+    },
+    "median_rel_error": 0.055489809424031,
+    "criterion_1": true,
+    "control": {
+      "sea_detection_rate": 0.0,
+      "stationary_alarm_rate": 0.1,
+      "stationary_false_alarms_per_day": 0.0,
+      "criterion_2": true
+    },
+    "decision": "supported (E0 part)"
+  },
+  "H3": {
+    "n_runs": 4320,
+    "n_censored": 1248,
+    "fraction_above_floor": 1.0,
+    "violations": [],
+    "median_rel_error": 0.032952770590782166,
+    "median_rel_error_by_policy": {
+      "on_detect_sup": 0.06111824340479714,
+      "on_detect_unsup": 0.021028208164941695
+    },
+    "criterion_1": true,
+    "criterion_2": true,
+    "decision": "supported (E0 part)"
+  },
+  "H4a": {
+    "n_runs": 4320,
+    "r_squared": 0.9477367333727973,
+    "beta_D": {
+      "estimate": 0.00742261076977223,
+      "ci_low": 0.007208256946055381,
+      "ci_high": 0.007636964593489079,
+      "p_value": 0.0
+    },
+    "median_rel_error_regret": 0.08668853794215695,
+    "criterion_1": true,
+    "decision": "supported (E0 part)"
+  }
+}

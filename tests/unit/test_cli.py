@@ -24,11 +24,6 @@ PLANNED_COMMANDS: list[list[str]] = [
     ["analyze", "hypotheses"],
     ["analyze", "figures"],
     ["analyze", "tables"],
-    ["stream", "up"],
-    ["stream", "down"],
-    ["stream", "status"],
-    ["stream", "run", "--experiment", "e5_parity_cic"],
-    ["stream", "compare", "--run", "results/stream/x"],
     ["essay", "build", "--format", "docx"],
     ["essay", "wordcount"],
 ]
@@ -52,6 +47,45 @@ def test_version_prints_package_version() -> None:
 def test_planned_command_exits_not_implemented(argv: list[str]) -> None:
     result = runner.invoke(app, argv)
     assert result.exit_code == EXIT_NOT_IMPLEMENTED, result.output
+
+
+def test_stream_commands_are_implemented() -> None:
+    # Phase 5: the stream group is real; its help lists every command.
+    result = runner.invoke(app, ["stream", "--help"])
+    assert result.exit_code == 0
+    for name in ("up", "down", "status", "run", "compare"):
+        assert name in result.output
+    compare = runner.invoke(app, ["stream", "compare", "--help"])
+    assert "--sim" in compare.output
+
+
+def test_stream_docker_commands_build_compose_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess  # noqa: PLC0415
+
+    calls: list[list[str]] = []
+
+    def fake_run(
+        cmd: list[str], check: bool
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert runner.invoke(app, ["stream", "up", "--monitoring"]).exit_code == 0
+    assert runner.invoke(app, ["stream", "down", "--volumes"]).exit_code == 0
+    up, down = calls
+    assert up[:4] == [
+        "docker",
+        "compose",
+        "-f",
+        "deploy/docker/docker-compose.yml",
+    ]
+    assert "core" in up
+    assert "monitoring" in up
+    assert up[-3:] == ["-d", "--build", "--wait"]
+    assert down[-2:] == ["down", "-v"]
 
 
 def test_theory_predict_prints_json(tmp_path: Path) -> None:

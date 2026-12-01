@@ -1,0 +1,8 @@
+# deploy/docker/grafana/provisioning/dashboards/driftstream.yml
+apiVersion: 1
+providers:
+  - name: driftstream
+    type: file
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/dashboards

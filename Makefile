@@ -7,17 +7,17 @@ RUN     := $(UV) run
 PYTEST  := $(RUN) pytest
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-all coverage check e0-sensitivity e3-att \
-	data bench e0 e1 e2 e3 e4 stream-up stream-down stream-e5 stream-e6 \
-	aggregate hypotheses figures tables essay all clean-interim
+.PHONY: stream-monitoring help setup lint format typecheck test test-all coverage check e0-sensitivity e3-att \
+	data bench e0 e1 e2 e3 e4 stream-up stream-down stream-status stream-smoke \
+	stream-e5 stream-e5-memory stream-e6 aggregate hypotheses figures tables essay all clean-interim
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------- Phase 0
-setup: ## Create the environment (incl. PySpark) and install the git hooks
-	$(UV) sync --all-extras
+setup: ## Create the environment (PySpark, Kafka, MLflow) and the git hooks
+	$(UV) sync --all-groups --all-extras
 	@if [ -d .git ]; then $(RUN) pre-commit install; fi
 
 lint: ## Ruff lint + format check + import contracts
@@ -91,6 +91,33 @@ e4: ## E4 policies, bursts (C x k x D, OD-1 b) and ODU baseline
 	$(RUN) driftstream run experiment=e4_policies
 	$(RUN) driftstream run experiment=e4_burst
 	$(RUN) driftstream run experiment=e4_burst_baseline
+
+# ---------------------------------------------------------------- Phase 5
+stream-up: ## Start Kafka, Spark and MLflow (docker compose, profile core)
+	$(RUN) driftstream stream up
+
+stream-monitoring: ## Start core + Prometheus/Grafana (http://127.0.0.1:3000)
+	$(RUN) driftstream stream up --monitoring
+
+stream-down: ## Stop the docker compose stack
+	$(RUN) driftstream stream down
+
+stream-status: ## Check that Kafka and MLflow answer
+	$(RUN) driftstream stream status
+
+stream-smoke: ## End-to-end smoke test on the running stack (1k flows)
+	$(PYTEST) -m stream tests/e2e
+
+stream-e5: ## E5 parity: CIC and Kyoto slices, triggers 1/5/30 s, Kafka + memory
+	$(RUN) driftstream stream run experiment=e5_parity_cic --transport kafka,memory
+	$(RUN) driftstream stream run experiment=e5_parity_kyoto --transport kafka,memory
+
+stream-e5-memory: ## E5 deterministic decomposition only (no docker needed)
+	$(RUN) driftstream stream run experiment=e5_parity_cic --transport memory
+	$(RUN) driftstream stream run experiment=e5_parity_kyoto --transport memory
+
+stream-e6: ## E6 throughput/latency: partitions x trigger x scorer variant
+	$(RUN) driftstream stream run experiment=e6_throughput
 
 aggregate: ## Collect run outputs
 	$(RUN) driftstream analyze aggregate $(foreach e,e0_theory e0_controls e0_refs e1_cic_grid e1_refs e1_headline e1_lognormal e2_kyoto_grid e2_refs e2_lognormal e3_injected e3_refs e3_ablations e4_policies e4_burst e4_burst_baseline,--experiment $(e))

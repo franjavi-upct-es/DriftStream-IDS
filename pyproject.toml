@@ -38,7 +38,7 @@ Issues = "https://github.com/franjavi-upct-es/DriftStream-IDS/issues"
 # Kyoto ETL, Structured Streaming scorer and the optional sweep runner.
 spark = ["pyspark"]
 # Kafka services and the MLflow model registry used in stream mode.
-stream = ["confluent-kafka", "mlflow"]
+stream = ["confluent-kafka", "mlflow", "psutil"]
 # Optional experiment tracking in simulate mode.
 tracking = ["mlflow"]
 
@@ -135,6 +135,7 @@ module = [
   "mlflow.*",
   "hydra_plugins.*",
   "pyarrow.*",
+  "psutil.*",
 ]
 ignore_missing_imports = true
 

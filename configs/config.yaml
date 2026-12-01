@@ -20,6 +20,9 @@ experiment: adhoc
 output_root: results/runs
 skip_if_done: true
 track_mlflow: false
+# Event-time slice of the streaming phase (E5; data/slicing.py): null, or
+# {start, end} in UTC, or {days|hours} from the stream start.
+slice: null
 
 run:
     threshold: 0.5 # decision threshold on the attack score

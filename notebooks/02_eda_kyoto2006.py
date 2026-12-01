@@ -23,9 +23,16 @@ from driftstream.analysis import eda
 from driftstream.data.features import load_profile
 from driftstream.data.loaders import load_frame
 
-os.chdir("..")
-DATA = Path(os.environ.get("DRIFTSTREAM_KYOTO_DIR", "data/processed/kyoto2006"))
-OUT = Path(os.environ.get("DRIFTSTREAM_EDA_OUT", "results/figures/eda"))
+REPO_ROOT = Path.cwd()
+if "__file__" in globals():
+    REPO_ROOT = Path(__file__).resolve().parents[1]
+elif REPO_ROOT.name == "notebooks":
+    REPO_ROOT = REPO_ROOT.parent
+
+DATA = REPO_ROOT / os.environ.get(
+    "DRIFTSTREAM_KYOTO_DIR", "data/processed/kyoto2006"
+)
+OUT = REPO_ROOT / os.environ.get("DRIFTSTREAM_EDA_OUT", "results/figures/eda")
 OUT.mkdir(parents=True, exist_ok=True)
 
 df = load_frame(DATA)

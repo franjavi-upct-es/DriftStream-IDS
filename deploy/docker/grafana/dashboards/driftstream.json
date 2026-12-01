@@ -1,0 +1,131 @@
+{
+    "uid": "driftstream",
+    "title": "DriftStream-IDS stream testbed",
+    "schemaVersion": 39,
+    "time": {
+        "from": "now-30m",
+        "to": "now"
+    },
+    "refresh": "5s",
+    "tags": ["driftstream"],
+    "panels": [
+        {
+            "id": 1,
+            "type": "timeseries",
+            "title": "Throughput by topic (messages/s)",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 0
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "ops"
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum by (topic) (rate(kafka_topic_partition_current_offset{topic=~\".*(flows\\\\.raw|flows\\\\.scored|labels\\\\.requests|labels\\\\.delayed)\"}[30s]))",
+                    "legendFormat": "{{topic}}"
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "type": "timeseries",
+            "title": "Consumer lag by service group",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 0
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short"
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum by (consumergroup) (kafka_consumergroup_lag)",
+                    "legendFormat": "{{consumergroup}}"
+                }
+            ]
+        },
+        {
+            "id": 3,
+            "type": "timeseries",
+            "title": "Drift alarms (cumulative)",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 8
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short"
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum by (topic) (kafka_topic_partition_current_offset{topic=~\".*drift\\\\.events\"})",
+                    "legendFormat": "{{topic}}"
+                }
+            ]
+        },
+        {
+            "id": 4,
+            "type": "timeseries",
+            "title": "Model updates (cumulative)",
+            "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 8
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short"
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "expr": "sum by (topic) (kafka_topic_partition_current_offset{topic=~\".*model\\\\.updates\"})",
+                    "legendFormat": "{{topic}}"
+                }
+            ]
+        }
+    ],
+    "templating": {
+        "list": []
+    },
+    "annotations": {
+        "list": []
+    }
+}

@@ -23,30 +23,23 @@ scores per model version. Each score is the one ``predict_proba_one``
 would give (the unit tests check it), so semantics are unchanged; only
 sklearn's per-call overhead disappears.
 
-**Promotion gate.** The candidate is scored on the held-out most recent
-labels; the champion is judged by its *prequential* predictions on the
-same flows (``DelayedLabel.pred``, made before it saw those labels). An
-online champion has already learned the held-out labels, so re-scoring it
-would favour it unfairly.
+**Model lifecycle.** Buffering, retraining, the promotion gate and
+promotion are delegated to :class:`~driftstream.simulate.lifecycle.
+ModelLifecycle`, the same class the stream ``updater`` service uses.
 """
 
 from __future__ import annotations
 
-import bisect
 import itertools
 import time
-from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
-
-import numpy as np
 
 from driftstream.core.actions import (
     Action,
     Buffer,
     Burst,
-    GateSpec,
     LearnOne,
     ResetDetector,
     Retrain,
@@ -59,51 +52,12 @@ from driftstream.core.interfaces import (
     PolicyContext,
     QuerySelector,
 )
-from driftstream.core.registry import InMemoryRegistry, ModelRecord
+from driftstream.core.registry import InMemoryRegistry
 from driftstream.core.types import DelayedLabel, DriftAlarm, Flow, Prediction
-from driftstream.evaluation.metrics import confusion
 from driftstream.evaluation.prequential import PrequentialEvaluator
+from driftstream.simulate.lifecycle import LabelBuffer, ModelLifecycle
 
 __all__ = ["Engine", "EngineResult", "LabelBuffer"]
-
-
-class LabelBuffer:
-    """Released labels for retraining, bounded, with fast time queries.
-
-    Labels are kept in release order (a deque); a sorted list of their
-    event times answers "how many labels have ``event_time >= t``" in
-    ``O(log n)``.
-
-    Args:
-        maxlen: Maximum labels kept (oldest released evicted first).
-    """
-
-    def __init__(self, maxlen: int) -> None:
-        if maxlen < 1:
-            raise ValueError("maxlen must be >= 1")
-        self.maxlen = maxlen
-        self._labels: deque[DelayedLabel] = deque()
-        self._times: list[float] = []
-
-    def append(self, lab: DelayedLabel) -> None:
-        """Add a label, evicting the oldest released one when full."""
-        if len(self._labels) == self.maxlen:
-            old = self._labels.popleft()
-            del self._times[bisect.bisect_left(self._times, old.event_time)]
-        self._labels.append(lab)
-        bisect.insort(self._times, lab.event_time)
-
-    def count_since(self, t: float) -> int:
-        """Labels with ``event_time >= t``."""
-        return len(self._times) - bisect.bisect_left(self._times, t)
-
-    def since(self, t: float) -> list[DelayedLabel]:
-        """Labels with ``event_time >= t``, sorted by event time."""
-        sel = [lab for lab in self._labels if lab.event_time >= t]
-        return sorted(sel, key=lambda lab: (lab.event_time, lab.flow_id))
-
-    def __len__(self) -> int:
-        return len(self._labels)
 
 
 @dataclass
@@ -179,8 +133,14 @@ class Engine:
         self.lookahead = lookahead
         self._cache: dict[int, float] = {}
         self._cache_version = 0
-        self.learner = learner
-        self.learner_factory = learner_factory
+        self.life = ModelLifecycle(
+            learner=learner,
+            learner_factory=learner_factory,
+            threshold=threshold,
+            buffer_size=buffer_size,
+            keep_snapshots=keep_snapshots,
+            on_event=evaluator.record_event,
+        )
         self.selector = selector
         self.oracle = oracle
         self.detectors = list(detectors)
@@ -188,17 +148,46 @@ class Engine:
         self.evaluator = evaluator
         self.threshold = threshold
         self.tick_seconds = tick_seconds
-        self.buffer = LabelBuffer(buffer_size)
-        self.keep_snapshots = keep_snapshots
-        self.version = 1
-        self.registry = InMemoryRegistry()
         self.alarms: list[DriftAlarm] = []
-        self.promotions = 0
-        self.gate_decisions = {"promote": 0, "reject": 0, "defer": 0}
-        self._deferred: Retrain | None = None
         self._next_tick: float | None = None
         self._now = float("-inf")
         self.evaluator.extra = self._extras
+
+    # ------------------------------------------------------- lifecycle view
+    @property
+    def learner(self) -> Learner:
+        """Production model."""
+        return self.life.learner
+
+    @property
+    def learner_factory(self) -> Callable[[], Learner]:
+        """Factory of fresh candidate learners."""
+        return self.life.learner_factory
+
+    @property
+    def version(self) -> int:
+        """Version of the production model."""
+        return self.life.version
+
+    @property
+    def buffer(self) -> LabelBuffer:
+        """Released labels kept for retraining."""
+        return self.life.buffer
+
+    @property
+    def registry(self) -> InMemoryRegistry:
+        """Model versions."""
+        return self.life.registry
+
+    @property
+    def promotions(self) -> int:
+        """Promotions performed."""
+        return self.life.promotions
+
+    @property
+    def gate_decisions(self) -> dict[str, int]:
+        """Gate outcomes so far."""
+        return self.life.gate_decisions
 
     # ------------------------------------------------------------------ loop
     def run(self, flows: Any) -> EngineResult:
@@ -207,7 +196,6 @@ class Engine:
         Returns:
             The run outcome.
         """
-        self.registry.register(ModelRecord(1, float("-inf"), None, 0))
         unsup = [d for d in self.detectors if d.kind == "unsupervised"]
         feat_dets = [d for d in unsup if getattr(d, "uses_features", False)]
         pred_dets = [d for d in unsup if not getattr(d, "uses_features", False)]
@@ -312,9 +300,8 @@ class Engine:
             if det.kind == "supervised":
                 self._handle_alarm(det.update_label(lab))
         self._apply(self.policy.on_label(lab, self._ctx()))
-        if self._deferred is not None:
-            pending, self._deferred = self._deferred, None
-            self._retrain(pending)
+        if self.life.retry_deferred(self._now) is not None:
+            self._reset_detectors()
 
     def _handle_alarm(self, alarm: DriftAlarm | None) -> None:
         if alarm is None:
@@ -336,11 +323,12 @@ class Engine:
     def _apply(self, actions: list[Action]) -> None:
         for act in actions:
             if isinstance(act, LearnOne):
-                self.learner.learn_one(act.label.x, act.label.y)
+                self.life.learn_one(act.label)
             elif isinstance(act, Buffer):
-                self.buffer.append(act.label)
+                self.life.add_to_buffer(act.label)
             elif isinstance(act, Retrain):
-                self._retrain(act)
+                if self.life.retrain(act, self._now) is not None:
+                    self._reset_detectors()
             elif isinstance(act, ResetDetector):
                 self._reset_detectors()
             elif isinstance(act, Burst):
@@ -356,104 +344,3 @@ class Engine:
     def _reset_detectors(self) -> None:
         for det in self.detectors:
             det.reset(self._now)
-
-    # --------------------------------------------------------------- retrain
-    def _retrain(self, act: Retrain) -> None:
-        labels = self.buffer.since(act.since)
-        if not labels:
-            return
-        if act.gate is None:
-            candidate = self._fit(labels)
-            self._promote(candidate, len(labels), act, {})
-            return
-        decision, info, gated = self._gate(labels, act.gate)
-        self.gate_decisions[decision] += 1
-        self.evaluator.record_event(
-            "gate", self._now, {"decision": decision, **info}
-        )
-        if decision == "promote":
-            assert gated is not None
-            self._promote(gated, len(labels), act, info)
-        elif decision == "defer":
-            self._deferred = act
-
-    def _fit(self, labels: list[DelayedLabel]) -> Learner:
-        candidate = self.learner_factory()
-        candidate.fit_batch(
-            [lab.x for lab in labels], [lab.y for lab in labels]
-        )
-        return candidate
-
-    def _gate(
-        self, labels: list[DelayedLabel], spec: GateSpec
-    ) -> tuple[str, dict[str, Any], Learner | None]:
-        n_hold = round(spec.holdout_fraction * len(labels))
-        hold, train = (
-            labels[len(labels) - n_hold :],
-            labels[: len(labels) - n_hold],
-        )
-        ys = np.array([lab.y for lab in hold], dtype=np.int8)
-        if n_hold < spec.min_holdout or np.unique(ys).size < 2 or not train:  # noqa: PLR2004
-            return "defer", {"holdout": n_hold}, None
-        candidate = self._fit(train)
-
-        def scores(model: Learner) -> tuple[float, float]:
-            p = np.array(
-                [
-                    model.predict_proba_one(lab.x) >= self.threshold
-                    for lab in hold
-                ],
-                dtype=np.int8,
-            )
-            cm = confusion(ys, p)
-            return cm.macro_f1, 0.0 if np.isnan(cm.fpr) else cm.fpr
-
-        cf1, cfpr = scores(candidate)
-        champ = confusion(
-            ys, np.array([lab.pred for lab in hold], dtype=np.int8)
-        )
-        hf1 = champ.macro_f1
-        hfpr = 0.0 if np.isnan(champ.fpr) else champ.fpr
-        info = {
-            "holdout": n_hold,
-            "candidate_f1": cf1,
-            "champion_f1": hf1,
-            "candidate_fpr": cfpr,
-            "champion_fpr": hfpr,
-        }
-        ok = cf1 >= hf1 - spec.epsilon_gate and cfpr <= hfpr + spec.fpr_slack
-        return ("promote" if ok else "reject"), info, candidate
-
-    def _promote(
-        self,
-        candidate: Learner,
-        n_train: int,
-        act: Retrain,
-        info: dict[str, Any],
-    ) -> None:
-        self.version += 1
-        self.learner = candidate
-        self.promotions += 1
-        blob = candidate.snapshot() if self.keep_snapshots else None
-        self.registry.register(
-            ModelRecord(
-                self.version,
-                self._now,
-                self.version - 1,
-                n_train,
-                act.since,
-                info,
-                blob,
-            )
-        )
-        self.evaluator.record_event(
-            "promotion",
-            self._now,
-            {
-                "version": self.version,
-                "n_train": n_train,
-                "since": act.since,
-                "reason": act.reason,
-            },
-        )
-        self._reset_detectors()

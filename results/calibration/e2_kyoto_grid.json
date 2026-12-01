@@ -1,0 +1,30 @@
+{
+  "experiment": "e2_kyoto_grid",
+  "seeds": [
+    100,
+    101,
+    102,
+    103,
+    104
+  ],
+  "cells": [
+    {
+      "key": {
+        "dataset": "kyoto2006",
+        "features": "default",
+        "learner": "ARFLearner",
+        "target_delta_eps": null
+      },
+      "records": []
+    },
+    {
+      "key": {
+        "dataset": "kyoto2006",
+        "features": "default",
+        "learner": "BatchLearner",
+        "target_delta_eps": null
+      },
+      "records": []
+    }
+  ]
+}

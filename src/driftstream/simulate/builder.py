@@ -34,6 +34,7 @@ from driftstream.core.interfaces import AdaptationPolicy, DriftDetector, Learner
 from driftstream.data.features import load_profile
 from driftstream.data.injection import make_injection
 from driftstream.data.loaders import StreamData, load_stream
+from driftstream.data.slicing import SliceSpec, slice_flows
 from driftstream.data.splits import WarmupSpec, warmup_mask
 from driftstream.data.subsample import keep_mask
 from driftstream.data.synthetic import gaussian_shift_stream, sea_stream
@@ -131,12 +132,31 @@ def is_oracle_reference(cfg: Cfg) -> bool:
 
 # ------------------------------------------------------------------ streams
 def build_stream(cfg: Cfg, seed: int) -> StreamData:
-    """Build the dataset stream of a config.
+    """Build the dataset stream of a config, sliced if it has a ``slice``.
 
     Args:
         cfg: Resolved config.
         seed: Run seed (subsample and synthetic generation).
     """
+    stream = _dataset_stream(cfg, seed)
+    spec = SliceSpec.from_config(cfg.get("slice"))
+    if spec is None:
+        return stream
+    start = float(stream.meta.get("stream_start", float("-inf")))
+    lo, hi = spec.window(start)
+    stream.flows = slice_flows(stream.flows, lo, hi)
+    stream.onsets = [(n, t) for n, t in stream.onsets if lo <= t < hi]
+    end = float(stream.meta.get("stream_end", hi))
+    stream.meta.update(
+        slice_start=lo,
+        slice_end=hi,
+        stream_start=max(start, lo),
+        stream_end=min(end, hi),
+    )
+    return stream
+
+
+def _dataset_stream(cfg: Cfg, seed: int) -> StreamData:
     ds = cfg["dataset"]
     gens = generators(seed)
     name = ds["name"]
