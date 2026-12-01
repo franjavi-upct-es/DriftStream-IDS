@@ -7,11 +7,19 @@ warm-up, this module measures (pre-registration §4.3):
 * ``eps0`` / ``eps1``: the frozen model's error before / after the onset;
 * ``ks_distance``: the KS distance between its pre- and post-onset scores
   (feeds the ``c_KS`` of the unsupervised detection bound);
-* ``m_a`` for **retrain** policies: the smallest retraining-set size ``m``
-  in the grid whose candidate, fitted on the first ``m`` post-onset labels
-  (``D = 0``, ``B = 1``), reaches ``(1 - kappa)`` of a *saturated*
-  candidate fitted on ``m_ref`` labels, both scored on the same held-out
-  block of later post-onset flows;
+* ``m_a`` for **retrain** policies (procedure v2, ROADMAP T6.2): the
+  post-onset segment (until the next onset) is split in time into a
+  training pool (first half) and an evaluation pool (second half).
+  Candidates are fitted on ``m`` labels drawn at random from the training
+  pool (nested draws, ``D = 0``) and scored on a random sample of the
+  evaluation pool; ``m_a`` is the smallest grid size from which **every**
+  larger size reaches ``(1 - kappa)`` of a saturated candidate fitted on
+  ``m_ref`` labels. Random draws spread the labels over the segment as a
+  budgeted policy does (the first ``m`` consecutive flows of a CIC burst
+  are a few seconds of one class), and the stable rule ignores sizes that
+  pass only by chance. If the evaluation sample holds fewer than
+  ``min_class`` flows of either class, ``m_a`` is not measurable
+  (``None``, with a note) and the floor falls back to ``D``;
 * ``m_a_continuous`` for **online** learners: post-onset labels after
   which a copy of the production model, learning every label at once,
   stays within ``(1 - kappa)`` of the saturated level (first stable window
@@ -39,7 +47,9 @@ from numpy.typing import NDArray
 from driftstream.core.interfaces import Learner
 from driftstream.core.types import DelayedLabel, Flow, LabelRequest
 from driftstream.evaluation.calibration import (
+    cell_key,
     drift_quantities,
+    labels_of,
     macro_f1_of,
     rolling_macro_f1,
 )
@@ -49,6 +59,7 @@ from driftstream.simulate.builder import build
 
 __all__ = [
     "DEFAULT_M_GRID",
+    "PROCEDURE_VERSION",
     "OnsetCalibration",
     "calibrate",
     "cell_key",
@@ -56,6 +67,9 @@ __all__ = [
 
 #: Retraining-set sizes of the pre-registered sweep (§4.3).
 DEFAULT_M_GRID = (100, 200, 500, 1000, 2000)
+
+#: Version of the ``m_a`` procedure, written into calibration outputs.
+PROCEDURE_VERSION = 2
 
 
 @dataclass
@@ -77,6 +91,9 @@ class OnsetCalibration:
         f1_ref: Held-out macro-F1 of the saturated candidate.
         m_ref: Size of the saturated candidate, labels.
         m_a_continuous: Labels an online copy needs (online learners).
+        m_a_note: Why ``m_a`` could not be measured, if it could not.
+        n_eval: Flows in the evaluation sample.
+        eval_attack_share: Attack share of the evaluation sample.
     """
 
     onset: str
@@ -93,27 +110,13 @@ class OnsetCalibration:
     f1_ref: float | None = None
     m_ref: int | None = None
     m_a_continuous: float | None = None
+    m_a_note: str | None = None
+    n_eval: int = 0
+    eval_attack_share: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-friendly form."""
         return asdict(self)
-
-
-def cell_key(cfg: Mapping[str, Any]) -> dict[str, Any]:
-    """The part of a config that the calibration depends on.
-
-    Delay, budget, selector, detector and policy do not change what the
-    frozen model sees or how many labels a retrain needs, so one
-    calibration serves every cell that shares dataset, features and
-    learner.
-    """
-    ds = cfg["dataset"]
-    return {
-        "dataset": ds["name"],
-        "target_delta_eps": ds.get("target_delta_eps"),
-        "features": cfg.get("features", {}).get("profile"),
-        "learner": str(cfg["learner"].get("_target_", "")).rsplit(".", 1)[-1],
-    }
 
 
 def _scores(learner: Learner, flows: Sequence[Flow]) -> NDArray[np.float64]:
@@ -137,6 +140,15 @@ def _labels(flows: Sequence[Flow], seed: int) -> list[DelayedLabel]:
     labs = oracle.release_until(math.inf)
     order = {f.flow_id: i for i, f in enumerate(flows)}
     return sorted(labs, key=lambda lab: order[lab.flow_id])
+
+
+def _stable_m_a(curve: Mapping[int, float], target: float) -> int | None:
+    """Smallest size from which every larger size reaches ``target``."""
+    sizes = sorted(curve)
+    for i, m in enumerate(sizes):
+        if all(curve[k] >= target for k in sizes[i:]):
+            return m
+    return None
 
 
 def _retrain_curve(
@@ -195,6 +207,7 @@ def calibrate(
     m_ref: int = 5000,
     n_eval: int = 10_000,
     min_eval: int = 1000,
+    min_class: int = 25,
     kappa: float | None = None,
     window: int = 200,
     w_stab: int | None = None,
@@ -206,8 +219,9 @@ def calibrate(
         seed: Calibration seed (pre-registration: 100-104).
         m_grid: Retraining-set sizes to try, labels.
         m_ref: Size of the saturated reference candidate, labels.
-        n_eval: Held-out post-onset flows scoring the candidates.
-        min_eval: Fewest held-out flows for ``m_a`` to be measured.
+        n_eval: Size of the evaluation sample, flows.
+        min_eval: Fewest evaluation-pool flows for ``m_a`` to be measured.
+        min_class: Fewest flows of each class in the evaluation sample.
         kappa: Relative tolerance (default: ``evaluation.recovery_kappa``).
         window: Rolling window of the continuous measurement, flows.
         w_stab: Stable samples needed (default:
@@ -248,28 +262,47 @@ def calibrate(
             dq.n_pre,
             dq.n_post,
         )
-        ref = min(m_ref, len(post) - min_eval)
-        if ref >= min(m_grid):
-            labs = _labels(post[: ref + n_eval], seed)
-            eval_flows = post[ref : ref + n_eval]
-            curve = _retrain_curve(factory, labs, eval_flows, m_grid, ref, thr)
-            target = (1.0 - kappa) * curve[ref]
-            passing = [
-                m for m in sorted(curve) if m < ref and curve[m] >= target
-            ]
-            rec.f1_by_m = {str(m): v for m, v in curve.items()}
-            rec.f1_ref, rec.m_ref = curve[ref], ref
-            rec.m_a = float(passing[0]) if passing else float(ref)
-            rec.m_a_censored = not passing
-            if learner.online:
-                rec.m_a_continuous = _continuous_m_a(
-                    learner,
-                    post[: ref + n_eval],
-                    labs,
-                    target,
-                    thr,
-                    window,
-                    w_stab,
+        rng = np.random.default_rng([seed, k])
+        half = len(post) // 2
+        pool, eval_pool = post[:half], post[half:]
+        ref = min(m_ref, len(pool))
+        if ref >= min(m_grid) and len(eval_pool) >= min_eval:
+            order = rng.permutation(len(pool))[:ref]
+            labs = _labels([pool[i] for i in order], seed)
+            pick = np.sort(
+                rng.choice(len(eval_pool), min(n_eval, len(eval_pool)), False)
+            )
+            eval_flows = [eval_pool[i] for i in pick]
+            ys = labels_of(eval_flows)
+            rec.n_eval = len(eval_flows)
+            rec.eval_attack_share = float(ys.mean())
+            n_att = int(ys.sum())
+            if min(n_att, len(ys) - n_att) < min_class:
+                rec.m_a_note = (
+                    f"evaluation sample has < {min_class} flows of one class"
                 )
+            else:
+                curve = _retrain_curve(
+                    factory, labs, eval_flows, m_grid, ref, thr
+                )
+                target = (1.0 - kappa) * curve[ref]
+                stable = _stable_m_a(curve, target)
+                rec.f1_by_m = {str(m): v for m, v in curve.items()}
+                rec.f1_ref, rec.m_ref = curve[ref], ref
+                rec.m_a = float(stable if stable is not None else ref)
+                rec.m_a_censored = stable is None or stable >= ref
+        if learner.online and rec.f1_ref is not None:
+            # Online copy learning every label in arrival order (D = 0,
+            # B = 1), against the same saturated level.
+            seq = post[: min(len(post), m_ref + n_eval)]
+            rec.m_a_continuous = _continuous_m_a(
+                learner,
+                seq,
+                _labels(seq, seed),
+                (1.0 - kappa) * rec.f1_ref,
+                thr,
+                window,
+                w_stab,
+            )
         out.append(rec)
     return out

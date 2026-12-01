@@ -1,0 +1,54 @@
+# configs/analysis/families.yaml
+# Experiment-to-family mapping of the analysis (ROADMAP T6.1-T6.2). Read
+# by `driftstream analyze ...` directly (not a Hydra group). A family is
+# a set of run experiments, the references they are paired with (oracle
+# and static, matched by stream signature) and the calibration file that
+# gives the per-onset m_a of the H3 floor.
+families:
+  E0:
+    runs: [e0_theory]
+    refs: [e0_refs]
+    controls: [e0_controls]
+    calibration: results/calibration/e0_theory.json
+  E1:
+    runs: [e1_cic_grid, e1_headline]       # headline seeds 5-9 pool by cell
+    refs: [e1_refs]
+    calibration: results/calibration/e1_cic_grid.json
+  E1_lognormal:
+    runs: [e1_lognormal]
+    refs: [e1_refs]
+    calibration: results/calibration/e1_cic_grid.json
+  E2:
+    runs: [e2_kyoto_grid]
+    refs: [e2_refs]
+    calibration: results/calibration/e2_kyoto_grid.json
+    # Kyoto has no labelled onsets (prereg §4.2): H3 uses change points
+    # estimated on the oracle run (binary segmentation of its error).
+    change_points: oracle
+    cp_min_gap_seconds: 604800             # one week (H_match on Kyoto)
+    cp_min_jump: 0.02                      # macro-F1 drop of a segment
+  E2_lognormal:
+    runs: [e2_lognormal]
+    refs: [e2_refs]
+    calibration: results/calibration/e2_kyoto_grid.json
+    change_points: oracle
+    cp_min_gap_seconds: 604800
+    cp_min_jump: 0.02
+  E3:
+    runs: [e3_injected]
+    refs: [e3_refs]
+    calibration: results/calibration/e3_injected.json
+  E3_ablations:
+    # A-FEAT and A-ATT change the stream, so no reference matches them:
+    # detection outcomes only (recovery/regret are NaN by construction).
+    runs: [e3_ablations, e3_ablations_att]
+    refs: [e3_refs]
+    calibration: results/calibration/e3_injected.json
+  E4_policies:
+    runs: [e4_policies]
+    refs: [e1_refs]
+    calibration: results/calibration/e1_cic_grid.json
+  E4_burst:
+    runs: [e4_burst, e4_burst_baseline]
+    refs: [e1_refs]
+    calibration: results/calibration/e1_cic_grid.json

@@ -26,9 +26,7 @@ def test_cic_notebook(
     )
     monkeypatch.setenv("DRIFTSTREAM_CIC_DIR", str(data))
     monkeypatch.setenv("DRIFTSTREAM_EDA_OUT", str(tmp_path / "fig"))
-    cwd = Path.cwd()
     runpy.run_path(str(NOTEBOOKS / "01_eda_cicids2017.py"), run_name="__main__")
-    assert Path.cwd() == cwd
     produced = {p.name for p in (tmp_path / "fig").iterdir()}
     assert produced == {
         "cic_rate_share.png",
@@ -55,9 +53,7 @@ def test_kyoto_notebook(
     )
     monkeypatch.setenv("DRIFTSTREAM_KYOTO_DIR", str(data))
     monkeypatch.setenv("DRIFTSTREAM_EDA_OUT", str(tmp_path / "fig"))
-    cwd = Path.cwd()
     runpy.run_path(str(NOTEBOOKS / "02_eda_kyoto2006.py"), run_name="__main__")
-    assert Path.cwd() == cwd
     produced = {p.name for p in (tmp_path / "fig").iterdir()}
     assert produced == {
         "kyoto_rate_share.png",

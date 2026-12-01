@@ -1,0 +1,25 @@
+# docs/sources/sota_table.yaml
+# Source of Table 1 (state of the art), rendered by `driftstream analyze
+# tables` into results/tables/tab1_sota.{md,tex}. Filled during the
+# literature work (ROADMAP T7.2) from papers actually read: one entry per
+# work, every value checked against the paper, with its BibTeX key so
+# that the essay can cite it. Leave a field empty (~) rather than guess.
+#
+# Fields:
+#   work       short label shown in the table, e.g. "Andresini et al."
+#   bibkey     BibTeX key in essay/references.bib (not rendered)
+#   year       publication year
+#   dataset    datasets used (e.g. "CIC-IDS2017, UNSW-NB15")
+#   drift      how drift is handled (detector / retraining / ensemble)
+#   labels     label assumption (full, partial, active learning, none)
+#   delay      whether verification latency is modelled ("yes"/"no"/how)
+#   streaming  streaming system, if any (e.g. "Kafka + Spark", "none")
+entries: []
+#  - work: "Example et al."
+#    bibkey: example2024
+#    year: 2024
+#    dataset: "CIC-IDS2017"
+#    drift: "ADWIN + retrain"
+#    labels: "full, immediate"
+#    delay: "no"
+#    streaming: "none"

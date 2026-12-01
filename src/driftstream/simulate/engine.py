@@ -74,6 +74,8 @@ class EngineResult:
         gate_decisions: Gate outcomes (``promote``/``reject``/``defer``).
         wall_seconds: Wall-clock duration of the loop.
         registry: Model versions.
+        label_stats: Released labels per query reason: ``n`` and how many
+            had a wrong prediction (H5: the uncertainty share is biased).
     """
 
     evaluator: PrequentialEvaluator
@@ -85,6 +87,7 @@ class EngineResult:
     gate_decisions: dict[str, int]
     wall_seconds: float
     registry: InMemoryRegistry = field(default_factory=InMemoryRegistry)
+    label_stats: dict[str, dict[str, int]] = field(default_factory=dict)
 
     @property
     def flows_per_second(self) -> float:
@@ -149,6 +152,7 @@ class Engine:
         self.threshold = threshold
         self.tick_seconds = tick_seconds
         self.alarms: list[DriftAlarm] = []
+        self.label_stats: dict[str, dict[str, int]] = {}
         self._next_tick: float | None = None
         self._now = float("-inf")
         self.evaluator.extra = self._extras
@@ -217,6 +221,7 @@ class Engine:
             gate_decisions=dict(self.gate_decisions),
             wall_seconds=wall,
             registry=self.registry,
+            label_stats={k: dict(v) for k, v in self.label_stats.items()},
         )
 
     def _score(self, flow: Flow, chunk: list[Flow], j: int) -> float:
@@ -296,6 +301,9 @@ class Engine:
         }
 
     def _on_label(self, lab: DelayedLabel) -> None:
+        stats = self.label_stats.setdefault(lab.reason, {"n": 0, "errors": 0})
+        stats["n"] += 1
+        stats["errors"] += int(lab.pred != lab.y)
         for det in self.detectors:
             if det.kind == "supervised":
                 self._handle_alarm(det.update_label(lab))

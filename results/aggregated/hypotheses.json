@@ -1,0 +1,181 @@
+{
+  "sources": {
+    "e0_report": "results/aggregated/e0_report.json",
+    "families": {
+      "E0": 0,
+      "E1": 0,
+      "E1_lognormal": 0,
+      "E2": 0,
+      "E2_lognormal": 0,
+      "E3": 0,
+      "E4_policies": 0,
+      "E4_burst": 0
+    }
+  },
+  "H1": {
+    "E0": {
+      "n_runs": 2160,
+      "n_detected": 1624,
+      "detection_rate": 0.7518518518518519,
+      "beta_D": {
+        "estimate": 0.9353082127824548,
+        "ci_low": 0.8343027702593978,
+        "ci_high": 1.0363136553055117,
+        "p_value": 1.3022737421858238e-73
+      },
+      "beta_B": {
+        "estimate": 11.271720020869438,
+        "ci_low": 10.346328924510589,
+        "ci_high": 12.197111117228287,
+        "p_value": 5.798062089659716e-126
+      },
+      "median_rel_error": 0.12254580155254352,
+      "criterion_1": true,
+      "criterion_2": true,
+      "decision": "supported (E0 part)"
+    },
+    "E1_direction": {
+      "n_onsets": 0,
+      "available": false
+    },
+    "E3_secondary": {
+      "n_onsets": 0,
+      "available": false
+    },
+    "criteria": {
+      "1_E0_slopes": true,
+      "2_E0_error": true,
+      "3_E1_sign": null
+    },
+    "decision": "pending (E1 evidence missing)"
+  },
+  "H2": {
+    "E0": {
+      "n_runs": 2160,
+      "n_detected": 2160,
+      "beta_D_90ci": {
+        "estimate": 2.457750799753078e-17,
+        "ci_low": 1.623965796611508e-17,
+        "ci_high": 3.2915358028946476e-17,
+        "p_value": 1.2437317022538037e-06
+      },
+      "beta_B_90ci": {
+        "estimate": 5.724587470723463e-17,
+        "ci_low": 1.443506677775212e-17,
+        "ci_high": 1.0005668263671715e-16,
+        "p_value": 0.02784452512923637
+      },
+      "margins": {
+        "delay": 0.05,
+        "inv_rho_b": 5.0
+      },
+      "od3_half_widths": {
+        "delay": 8.337850031415698e-18,
+        "inv_rho_b": 4.2810807929482515e-17
+      },
+      "median_rel_error": 0.055489809424031,
+      "criterion_1": true,
+      "control": {
+        "sea_detection_rate": 0.0,
+        "stationary_alarm_rate": 0.1,
+        "stationary_false_alarms_per_day": 0.0,
+        "criterion_2": true
+      },
+      "decision": "supported (E0 part)"
+    },
+    "E1_report": {
+      "n_onsets": 0,
+      "available": false
+    },
+    "E3_report": {
+      "n_onsets": 0,
+      "available": false
+    },
+    "criteria": {
+      "1_E0_tost": true,
+      "2_SEA_control": true
+    },
+    "note": "degenerate CI: tau_det of the unsupervised arm is identical across D and B for a given seed (the KS detector never reads a label), so the equivalence holds by construction",
+    "decision": "supported"
+  },
+  "H3": {
+    "E0_report": {
+      "n_runs": 4320,
+      "n_censored": 1248,
+      "fraction_above_floor": 1.0,
+      "violations": [],
+      "median_rel_error": 0.032952770590782166,
+      "median_rel_error_by_policy": {
+        "on_detect_sup": 0.06111824340479714,
+        "on_detect_unsup": 0.021028208164941695
+      },
+      "criterion_1": true,
+      "criterion_2": true,
+      "decision": "supported (E0 part)"
+    },
+    "families": {
+      "E0": null,
+      "E1": null,
+      "E1_lognormal": null,
+      "E2": null,
+      "E2_lognormal": null,
+      "E3": null
+    },
+    "pooled": {
+      "n": 0,
+      "n_pass": 0,
+      "fraction_above_floor": NaN
+    },
+    "criteria": {
+      "1_floor_95pct": null,
+      "2_E0_error": true
+    },
+    "decision": "pending (no recovery evidence)"
+  },
+  "H4": {
+    "E0a": {
+      "n_runs": 4320,
+      "r_squared": 0.9477367333727973,
+      "beta_D": {
+        "estimate": 0.00742261076977223,
+        "ci_low": 0.007208256946055381,
+        "ci_high": 0.007636964593489079,
+        "p_value": 0.0
+      },
+      "median_rel_error_regret": 0.08668853794215695,
+      "criterion_1": true,
+      "decision": "supported (E0 part)"
+    },
+    "E3a": {
+      "available": false
+    },
+    "E1a": {
+      "available": false
+    },
+    "E2a": {
+      "available": false
+    },
+    "E4b": {
+      "available": false
+    },
+    "criteria": {
+      "1a_E0": true,
+      "1a_E3": null,
+      "2_E1_sign": null,
+      "2_E2_sign": null,
+      "3_E4_slope": null,
+      "3_E4_bound": null
+    },
+    "decision": "pending (missing: 1a_E3, 2_E1_sign, 2_E2_sign, 3_E4_slope, 3_E4_bound)"
+  },
+  "H5": {
+    "exploratory": true
+  },
+  "exploratory": {},
+  "summary": {
+    "H1": "pending (E1 evidence missing)",
+    "H2": "supported",
+    "H3": "pending (no recovery evidence)",
+    "H4": "pending (missing: 1a_E3, 2_E1_sign, 2_E2_sign, 3_E4_slope, 3_E4_bound)"
+  }
+}

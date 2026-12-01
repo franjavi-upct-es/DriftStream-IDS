@@ -313,7 +313,11 @@ def _h4(frame: pd.DataFrame) -> dict[str, Any]:
         + "|"
         + frame["delta_eps"].astype(str)
     )
-    fit = smf.ols("regret_1000 ~ delay + C(cell)", data=data).fit()
+    # Cluster-robust by configuration, as every OLS of the plan (§2).
+    fit = smf.ols("regret_1000 ~ delay + C(cell)", data=data).fit(
+        cov_type="cluster",
+        cov_kwds={"groups": pd.factorize(data["config_hash"])[0]},
+    )
     b = _coef(fit, "delay", 0.05)
     err = _rel_err(data["regret_1000"], data["pred_regret_1000"])
     c1 = fit.rsquared >= 0.80 and b["estimate"] > 0 and b["p_value"] < 0.05  # noqa: PLR2004

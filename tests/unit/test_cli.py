@@ -21,9 +21,6 @@ CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
 # Command paths from PROJECT_STRUCTURE.md §6, with the minimum arguments
 # each one needs to get past argument parsing.
 PLANNED_COMMANDS: list[list[str]] = [
-    ["analyze", "hypotheses"],
-    ["analyze", "figures"],
-    ["analyze", "tables"],
     ["essay", "build", "--format", "docx"],
     ["essay", "wordcount"],
 ]
@@ -47,6 +44,51 @@ def test_version_prints_package_version() -> None:
 def test_planned_command_exits_not_implemented(argv: list[str]) -> None:
     result = runner.invoke(app, argv)
     assert result.exit_code == EXIT_NOT_IMPLEMENTED, result.output
+
+
+def test_analyze_commands_are_implemented() -> None:
+    # Phase 6: the analysis group is real; its help lists every command.
+    result = runner.invoke(app, ["analyze", "--help"])
+    assert result.exit_code == 0
+    for name in (
+        "aggregate",
+        "e0",
+        "hypotheses",
+        "sanity",
+        "figures",
+        "tables",
+    ):
+        assert name in result.output
+
+
+def test_analyze_on_empty_results_skips_cleanly(tmp_path: Path) -> None:
+    # No aggregated data: figures and tables are skipped, never faked.
+    figs = runner.invoke(
+        app,
+        [
+            "analyze",
+            "figures",
+            "--agg-dir",
+            str(tmp_path),
+            "--out-dir",
+            str(tmp_path / "f"),
+        ],
+    )
+    assert figs.exit_code == 0, figs.output
+    assert "skipped" in figs.output
+    tabs = runner.invoke(
+        app,
+        [
+            "analyze",
+            "tables",
+            "--agg-dir",
+            str(tmp_path),
+            "--out-dir",
+            str(tmp_path / "t"),
+        ],
+    )
+    assert tabs.exit_code == 0, tabs.output
+    assert "tab2_regret_DxB: skipped" in tabs.output
 
 
 def test_stream_commands_are_implemented() -> None:

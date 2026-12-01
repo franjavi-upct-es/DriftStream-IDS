@@ -17,182 +17,209 @@
 name: driftstream
 
 x-spark-image: &spark-image
-  image: driftstream-spark:0.1.0
-  build:
-    context: ../..
-    dockerfile: deploy/docker/Dockerfile.spark
-    secrets: [ca_bundle]
+    image: driftstream-spark:0.1.0
+    build:
+        context: ../..
+        dockerfile: deploy/docker/Dockerfile.spark
+        secrets: [ca_bundle]
 
 services:
-  kafka:
-    image: apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
-    profiles: [core, apps]
-    hostname: kafka
-    ports:
-      - "127.0.0.1:9092:9092"
-    environment:
-      CLUSTER_ID: "dS7kZ3J5Qy2Wl0r1Ids0Tw"
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_LISTENERS: HOST://0.0.0.0:9092,DOCKER://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: HOST://127.0.0.1:9092,DOCKER://kafka:29092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-      KAFKA_DELETE_TOPIC_ENABLE: "true"
-      KAFKA_NUM_PARTITIONS: 1
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_LOG_RETENTION_HOURS: 24
-      KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
-    volumes:
-      - kafka-data:/var/lib/kafka/data
-    mem_limit: 1536m
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
-      interval: 5s
-      timeout: 10s
-      retries: 30
-      start_period: 15s
+    kafka:
+        image: apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+        profiles: [core, apps]
+        hostname: kafka
+        ports:
+            - "127.0.0.1:9092:9092"
+        environment:
+            CLUSTER_ID: "dS7kZ3J5Qy2Wl0r1Ids0Tw"
+            KAFKA_NODE_ID: 1
+            KAFKA_PROCESS_ROLES: broker,controller
+            KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+            KAFKA_LISTENERS: HOST://0.0.0.0:9092,DOCKER://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+            KAFKA_ADVERTISED_LISTENERS: HOST://127.0.0.1:9092,DOCKER://kafka:29092
+            KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+            KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+            KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+            KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+            KAFKA_DELETE_TOPIC_ENABLE: "true"
+            KAFKA_NUM_PARTITIONS: 1
+            KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+            KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+            KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+            KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+            KAFKA_LOG_RETENTION_HOURS: 24
+            KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
+        volumes:
+            - kafka-data:/var/lib/kafka/data
+        mem_limit: 1536m
+        healthcheck:
+            test: [
+                    "CMD-SHELL",
+                    "/opt/kafka/bin/kafka-broker-api-versions.sh
+                    --bootstrap-server localhost:9092 > /dev/null 2>&1",
+                ]
+            interval: 5s
+            timeout: 10s
+            retries: 30
+            start_period: 15s
 
-  kafka-init:
-    image: apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
-    profiles: [core, apps]
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      BOOTSTRAP: kafka:29092
-    volumes:
-      - ./kafka:/scripts:ro
-    entrypoint: ["bash", "/scripts/create-topics.sh"]
-    restart: "no"
+    kafka-init:
+        image: apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+        profiles: [core, apps]
+        depends_on:
+            kafka:
+                condition: service_healthy
+        environment:
+            BOOTSTRAP: kafka:29092
+        volumes:
+            - ./kafka:/scripts:ro
+        entrypoint: ["bash", "/scripts/create-topics.sh"]
+        restart: "no"
 
-  mlflow:
-    image: ghcr.io/mlflow/mlflow:v3.18.0@sha256:257204c77980b0f3450a26eb6089e487603fcdd4509529eadaf88f90669f5c13
-    profiles: [core, apps]
-    hostname: mlflow
-    ports:
-      - "127.0.0.1:5000:5000"
-    volumes:
-      - mlflow-data:/mlflow
-      - ./mlflow/entrypoint.sh:/entrypoint.sh:ro
-    entrypoint: ["bash", "/entrypoint.sh"]
-    mem_limit: 1g
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=5)"]
-      interval: 5s
-      timeout: 10s
-      retries: 30
-      start_period: 10s
+    mlflow:
+        image: ghcr.io/mlflow/mlflow:v3.18.0@sha256:257204c77980b0f3450a26eb6089e487603fcdd4509529eadaf88f90669f5c13
+        profiles: [core, apps]
+        hostname: mlflow
+        ports:
+            - "127.0.0.1:5000:5000"
+        volumes:
+            - mlflow-data:/mlflow
+            - ./mlflow/entrypoint.sh:/entrypoint.sh:ro
+        entrypoint: ["bash", "/entrypoint.sh"]
+        mem_limit: 1g
+        healthcheck:
+            test: [
+                    "CMD",
+                    "python",
+                    "-c",
+                    "import urllib.request;
+                    urllib.request.urlopen('http://localhost:5000/health',
+                    timeout=5)",
+                ]
+            interval: 5s
+            timeout: 10s
+            retries: 30
+            start_period: 10s
 
-  spark-master:
-    <<: *spark-image
-    profiles: [core, apps]
-    hostname: spark-master
-    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
-    ports:
-      - "127.0.0.1:7077:7077"
-      - "127.0.0.1:${SPARK_UI_PORT:-8080}:8080"
-    mem_limit: 1g
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080 > /dev/null"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 10s
+    spark-master:
+        <<: *spark-image
+        profiles: [core, apps]
+        hostname: spark-master
+        command:
+            [
+                "/opt/spark/bin/spark-class",
+                "org.apache.spark.deploy.master.Master",
+                "--host",
+                "spark-master",
+            ]
+        ports:
+            - "127.0.0.1:7077:7077"
+            - "127.0.0.1:${SPARK_UI_PORT:-8080}:8080"
+        mem_limit: 1g
+        healthcheck:
+            test: ["CMD-SHELL", "curl -fsS http://localhost:8080 > /dev/null"]
+            interval: 5s
+            timeout: 5s
+            retries: 30
+            start_period: 10s
 
-  spark-worker:
-    <<: *spark-image
-    profiles: [core, apps]
-    depends_on:
-      spark-master:
-        condition: service_healthy
-    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
-    environment:
-      SPARK_WORKER_CORES: "4"
-      SPARK_WORKER_MEMORY: 4g
-    ports:
-      - "127.0.0.1:8081:8081"
-    mem_limit: 5g
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8081 > /dev/null"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 10s
+    spark-worker:
+        <<: *spark-image
+        profiles: [core, apps]
+        depends_on:
+            spark-master:
+                condition: service_healthy
+        command:
+            [
+                "/opt/spark/bin/spark-class",
+                "org.apache.spark.deploy.worker.Worker",
+                "spark://spark-master:7077",
+            ]
+        environment:
+            SPARK_WORKER_CORES: "4"
+            SPARK_WORKER_MEMORY: 4g
+        ports:
+            - "127.0.0.1:8081:8081"
+        mem_limit: 5g
+        healthcheck:
+            test: ["CMD-SHELL", "curl -fsS http://localhost:8081 > /dev/null"]
+            interval: 5s
+            timeout: 5s
+            retries: 30
+            start_period: 10s
 
-  # Runs a whole stream experiment inside the network (clean-room
-  # reproduction, T8.2), as your user so results stay yours:
-  #   export DRIFTSTREAM_UID=$(id -u) DRIFTSTREAM_GID=$(id -g)
-  #   docker compose -f deploy/docker/docker-compose.yml --profile apps \
-  #     run --rm runner stream run experiment=e5_parity_cic
-  # The mounted repository's code is used (PYTHONPATH); the Spark workers
-  # run the code baked into the image, so rebuild after changing src/.
-  runner:
-    <<: *spark-image
-    profiles: [apps]
-    user: "${DRIFTSTREAM_UID:-1000}:${DRIFTSTREAM_GID:-1000}"
-    depends_on:
-      kafka:
-        condition: service_healthy
-      mlflow:
-        condition: service_healthy
-    environment:
-      DRIFTSTREAM_BOOTSTRAP: kafka:29092
-      DRIFTSTREAM_MLFLOW_URI: http://mlflow:5000
-      DRIFTSTREAM_SPARK_PACKAGES: ""   # connector baked into the image
-      MLFLOW_DISABLE_AGENT_HINT: "1"
-      HOME: /tmp
-      PYTHONPATH: /work/src:/opt/spark/python:/opt/spark/python/lib/py4j-src.zip
-    volumes:
-      - ../..:/work
-    working_dir: /work
-    entrypoint: ["driftstream"]
-    command: ["stream", "status"]
+    # Runs a whole stream experiment inside the network (clean-room
+    # reproduction, T8.2), as your user so results stay yours:
+    #   export DRIFTSTREAM_UID=$(id -u) DRIFTSTREAM_GID=$(id -g)
+    #   docker compose -f deploy/docker/docker-compose.yml --profile apps \
+    #     run --rm runner stream run experiment=e5_parity_cic
+    # The mounted repository's code is used (PYTHONPATH); the Spark workers
+    # run the code baked into the image, so rebuild after changing src/.
+    runner:
+        <<: *spark-image
+        profiles: [apps]
+        user: "${DRIFTSTREAM_UID:-1000}:${DRIFTSTREAM_GID:-1000}"
+        depends_on:
+            kafka:
+                condition: service_healthy
+            mlflow:
+                condition: service_healthy
+        environment:
+            DRIFTSTREAM_BOOTSTRAP: kafka:29092
+            DRIFTSTREAM_MLFLOW_URI: http://mlflow:5000
+            DRIFTSTREAM_SPARK_PACKAGES: "" # connector baked into the image
+            MLFLOW_DISABLE_AGENT_HINT: "1"
+            HOME: /tmp
+            PYTHONPATH: /work/src:/opt/spark/python:/opt/spark/python/lib/py4j-src.zip
+        volumes:
+            - ../..:/work
+        working_dir: /work
+        entrypoint: ["driftstream"]
+        command: ["stream", "status"]
 
-  kafka-exporter:
-    image: danielqsj/kafka-exporter:v1.9.0@sha256:4150e46b2e9697ac30e4be8de03ec1704b4bdc7037577b83b8d35a32be298c16
-    profiles: [monitoring]
-    command: ["--kafka.server=kafka:29092", "--topic.filter=.*", "--group.filter=.*"]
-    ports:
-      - "127.0.0.1:9308:9308"
-    restart: unless-stopped
+    kafka-exporter:
+        image: danielqsj/kafka-exporter:v1.9.0@sha256:4150e46b2e9697ac30e4be8de03ec1704b4bdc7037577b83b8d35a32be298c16
+        profiles: [monitoring]
+        command:
+            [
+                "--kafka.server=kafka:29092",
+                "--topic.filter=.*",
+                "--group.filter=.*",
+            ]
+        ports:
+            - "127.0.0.1:9308:9308"
+        restart: unless-stopped
 
-  prometheus:
-    image: prom/prometheus:v3.7.3@sha256:49214755b6153f90a597adcbff0252cc61069f8ab69ce8411285cd4a560e8038
-    profiles: [monitoring]
-    volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    ports:
-      - "127.0.0.1:9090:9090"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    restart: unless-stopped
+    prometheus:
+        image: prom/prometheus:v3.7.3@sha256:49214755b6153f90a597adcbff0252cc61069f8ab69ce8411285cd4a560e8038
+        profiles: [monitoring]
+        volumes:
+            - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+        ports:
+            - "127.0.0.1:9090:9090"
+        extra_hosts:
+            - "host.docker.internal:host-gateway"
+        restart: unless-stopped
 
-  grafana:
-    image: grafana/grafana:12.3.0@sha256:70d9599b186ce287be0d2c5ba9a78acb2e86c1a68c9c41449454d0fc3eeb84e8
-    profiles: [monitoring]
-    environment:
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_SECURITY_ADMIN_PASSWORD: driftstream
-    volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports:
-      - "127.0.0.1:3000:3000"
-    restart: unless-stopped
+    grafana:
+        image: grafana/grafana:12.3.0@sha256:70d9599b186ce287be0d2c5ba9a78acb2e86c1a68c9c41449454d0fc3eeb84e8
+        profiles: [monitoring]
+        environment:
+            GF_AUTH_ANONYMOUS_ENABLED: "true"
+            GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+            GF_SECURITY_ADMIN_PASSWORD: driftstream
+        volumes:
+            - ./grafana/provisioning:/etc/grafana/provisioning:ro
+            - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+        ports:
+            - "127.0.0.1:3000:3000"
+        restart: unless-stopped
 
 volumes:
-  kafka-data:
-  mlflow-data:
+    kafka-data:
+    mlflow-data:
 
 secrets:
-  # Optional extra CA for image builds behind a TLS-inspecting proxy.
-  ca_bundle:
-    file: ${DRIFTSTREAM_CA_BUNDLE:-/dev/null}
+    # Optional extra CA for image builds behind a TLS-inspecting proxy.
+    ca_bundle:
+        file: ${DRIFTSTREAM_CA_BUNDLE:-/dev/null}

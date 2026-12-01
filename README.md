@@ -32,6 +32,23 @@ uv run driftstream --help
 Commands for later phases already exist; until their ROADMAP task is done they
 exit with code 3 and name the task that will implement them.
 
+### Stream mode (Kafka–Spark)
+
+```bash
+make stream-up        # Kafka (KRaft), MLflow, Spark master/worker; waits until healthy
+make stream-status    # Kafka and MLflow reachable?
+make stream-smoke     # 1,000 flows end to end (Python and Spark scorers)
+make stream-e5        # parity with the simulator: CIC/Kyoto slices × triggers 1/5/30 s
+make stream-e6        # throughput/latency: partitions × trigger × scorer variant
+make stream-down
+```
+
+Every service of the stream mode wraps the simulator's own components; with one
+flow per micro-batch the stream topology reproduces the simulator exactly
+(`tests/integration/test_stream_memory.py`). Dashboard:
+`make stream-monitoring`, then http://127.0.0.1:3000. Behind a TLS-inspecting
+proxy, build with `DRIFTSTREAM_CA_BUNDLE=/path/ca.crt`.
+
 ## Repository layout
 
 | Path               | Content                                                           |

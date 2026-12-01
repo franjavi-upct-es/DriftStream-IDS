@@ -11,8 +11,9 @@ packages allowed to open :func:`~driftstream.core.guards.allow_labels`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -24,11 +25,39 @@ from driftstream.evaluation.metrics import confusion
 
 __all__ = [
     "DriftQuantities",
+    "cell_key",
     "drift_quantities",
     "labels_of",
     "macro_f1_of",
     "rolling_macro_f1",
 ]
+
+
+def cell_key(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """The part of a config that the calibration depends on.
+
+    Delay, budget, selector, detector and policy do not change what the
+    frozen model sees or how many labels a retrain needs, so one
+    calibration serves every cell that shares dataset, features and
+    learner. An injected family and its prevalence (E3) change the stream,
+    so they join the key when present; other experiments keep a
+    four-field key.
+    """
+    ds = cfg["dataset"]
+    key: dict[str, Any] = {
+        "dataset": ds["name"],
+        "target_delta_eps": ds.get("target_delta_eps"),
+        "features": cfg.get("features", {}).get("profile"),
+        "learner": str(cfg["learner"].get("_target_", "")).rsplit(".", 1)[-1],
+    }
+    inj = cfg.get("injection") or {}
+    if inj.get("family"):
+        key["injection"] = {
+            "family": str(inj["family"]),
+            "prevalence": float(inj["prevalence"]),
+            "t0_fraction": float(inj.get("t0_fraction", 1.0 / 3.0)),
+        }
+    return key
 
 
 def labels_of(flows: Sequence[Flow]) -> NDArray[np.int8]:

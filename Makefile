@@ -9,11 +9,11 @@ PYTEST  := $(RUN) pytest
 .DEFAULT_GOAL := help
 .PHONY: stream-monitoring help setup lint format typecheck test test-all coverage check e0-sensitivity e3-att \
 	data bench e0 e1 e2 e3 e4 stream-up stream-down stream-status stream-smoke \
-	stream-e5 stream-e5-memory stream-e6 aggregate hypotheses figures tables essay all clean-interim
+	stream-e5 stream-e5-memory stream-e6 aggregate analyze-e0 hypotheses sanity figures tables results essay all clean-interim
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-20s %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------- Phase 0
 setup: ## Create the environment (PySpark, Kafka, MLflow) and the git hooks
@@ -119,23 +119,31 @@ stream-e5-memory: ## E5 deterministic decomposition only (no docker needed)
 stream-e6: ## E6 throughput/latency: partitions x trigger x scorer variant
 	$(RUN) driftstream stream run experiment=e6_throughput
 
-aggregate: ## Collect run outputs
-	$(RUN) driftstream analyze aggregate $(foreach e,e0_theory e0_controls e0_refs e1_cic_grid e1_refs e1_headline e1_lognormal e2_kyoto_grid e2_refs e2_lognormal e3_injected e3_refs e3_ablations e4_policies e4_burst e4_burst_baseline,--experiment $(e))
+aggregate: ## Per-family runs/onsets/series + stream summaries (T6.1)
+	$(RUN) driftstream analyze aggregate
 
-hypotheses: ## Apply the pre-registered decision rules
+analyze-e0: ## E0 report (theory vs. simulation; E0 parts of H1-H4)
+	$(RUN) driftstream analyze e0
+
+hypotheses: ## Apply the pre-registered decision rules (T6.2)
 	$(RUN) driftstream analyze hypotheses
 
-figures: ## Regenerate the essay figures
+sanity: ## Sanity review of the aggregated results (T6.5)
+	$(RUN) driftstream analyze sanity
+
+figures: ## Regenerate the essay figures (T6.3)
 	$(RUN) driftstream analyze figures
 
-tables: ## Regenerate the essay tables
+tables: ## Regenerate the essay tables (T6.4)
 	$(RUN) driftstream analyze tables
+
+results: aggregate analyze-e0 hypotheses sanity figures tables ## Every analysis output from stored runs (Phase 6)
 
 essay: ## Build the essay PDF
 	$(RUN) driftstream essay build --format pdf
 
 all: data test e0 e1 e2 e3 e4 stream-e5 stream-e6 \
-	aggregate hypotheses figures tables essay ## Full pipeline
+	results essay ## Full pipeline
 
 clean-interim: ## Remove temporary ETL outputs
 	rm -rf data/interim/*

@@ -1,5 +1,6 @@
 {
   "experiment": "e2_kyoto_grid",
+  "procedure_version": 2,
   "seeds": [
     100,
     101,

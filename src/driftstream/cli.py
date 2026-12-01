@@ -372,7 +372,7 @@ def calibrate_cmd(
     the experiment's sweep; delay, budget, selector, detector and policy
     do not affect it.
     """
-    from driftstream.simulate.calibration import cell_key  # noqa: PLC0415
+    from driftstream.evaluation.calibration import cell_key  # noqa: PLC0415
 
     cfgs, _, _ = _sweep_configs(overrides or [], config_dir, "config")
     cells: dict[str, dict[str, object]] = {}
@@ -394,8 +394,13 @@ def calibrate_cmd(
     for (k, _, _), recs in zip(tasks, results, strict=True):
         by_cell[k].extend(recs)
     exp = str(next(iter(cells.values()))["experiment"]) if cells else "adhoc"
+    from driftstream.simulate.calibration import (  # noqa: PLC0415
+        PROCEDURE_VERSION,
+    )
+
     payload = {
         "experiment": exp,
+        "procedure_version": PROCEDURE_VERSION,
         "seeds": seed_list,
         "cells": [
             {"key": json.loads(k), "records": v} for k, v in by_cell.items()
@@ -664,23 +669,52 @@ def theory_predict(
 # --------------------------------------------------------------------------
 # analyze
 # --------------------------------------------------------------------------
+_FAMILIES = Path("configs/analysis/families.yaml")
+
+
 @analyze_app.command("aggregate")
 def analyze_aggregate(
+    family: Annotated[
+        list[str] | None,
+        typer.Option(help="Family(ies) of the mapping (default: all)."),
+    ] = None,
     experiment: Annotated[
-        list[str], typer.Option(help="Experiment(s) to collect.")
-    ],
+        list[str] | None,
+        typer.Option(help="Also write <exp>_summary.parquet for these."),
+    ] = None,
+    families_file: Annotated[Path, typer.Option()] = _FAMILIES,
     runs_root: Annotated[Path, typer.Option()] = Path("results/runs"),
+    stream_root: Annotated[Path, typer.Option()] = Path("results/stream"),
     out_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
 ) -> None:
-    """Collect completed runs into results/aggregated/<exp>_summary.parquet."""
-    from driftstream.analysis.aggregate import load_runs  # noqa: PLC0415
+    """Aggregate runs per family: runs, per-onset outcomes, series (T6.1).
+
+    Writes ``<out_dir>/<family>/{runs,onsets,series}.parquet`` for every
+    family of ``configs/analysis/families.yaml`` that has completed runs,
+    and ``<out_dir>/stream/{e5_parity,e6_perf}.parquet`` from the stream
+    summaries.
+    """
+    from driftstream.analysis.aggregate import (  # noqa: PLC0415
+        aggregate_stream,
+        load_runs,
+    )
+    from driftstream.analysis.outcomes import (  # noqa: PLC0415
+        aggregate_family,
+        iter_families,
+        load_families,
+    )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    for exp in experiment:
+    for exp in experiment or []:
         frame = load_runs(runs_root, [exp])
         path = out_dir / f"{exp}_summary.parquet"
         frame.to_parquet(path, index=False)
         typer.echo(f"{path}: {len(frame)} run(s)")
+    fams = load_families(families_file)
+    for fam in iter_families(fams, family):
+        counts = aggregate_family(runs_root, fam, out_dir)
+        typer.echo(f"{fam.name}: {counts}")
+    typer.echo(f"stream: {aggregate_stream(stream_root, out_dir)}")
 
 
 @analyze_app.command("e0")
@@ -706,21 +740,65 @@ def analyze_e0(
 
 
 @analyze_app.command("hypotheses")
-def analyze_hypotheses() -> None:
-    """Apply the pre-registered H1-H5 decision rules."""
-    _not_implemented("analyze hypotheses", "T6.2")
+def analyze_hypotheses(
+    agg_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
+) -> None:
+    """Apply the pre-registered H1-H4 rules and the H5 summary (T6.2)."""
+    from driftstream.analysis.hypotheses import decide  # noqa: PLC0415
+
+    report = decide(agg_dir)
+    path = agg_dir / "hypotheses.json"
+    path.write_text(json.dumps(report, indent=2) + "\n")
+    typer.echo(json.dumps(report["summary"], indent=2))
+    typer.echo(f"written: {path}")
+
+
+@analyze_app.command("sanity")
+def analyze_sanity(
+    agg_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
+    families_file: Annotated[Path, typer.Option()] = _FAMILIES,
+    tol_regret: Annotated[float, typer.Option()] = 1.0,
+) -> None:
+    """Sanity review of the aggregated results (T6.5)."""
+    from driftstream.analysis.outcomes import load_families  # noqa: PLC0415
+    from driftstream.analysis.sanity import sanity_report  # noqa: PLC0415
+
+    report = sanity_report(
+        agg_dir, load_families(families_file), tol_regret=tol_regret
+    )
+    path = agg_dir / "sanity.json"
+    path.write_text(json.dumps(report, indent=2, default=str) + "\n")
+    typer.echo(f"all_ok: {report['all_ok']}  ({path})")
 
 
 @analyze_app.command("figures")
-def analyze_figures() -> None:
-    """Regenerate every essay figure."""
-    _not_implemented("analyze figures", "T6.3")
+def analyze_figures(
+    agg_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
+    out_dir: Annotated[Path, typer.Option()] = Path("results/figures"),
+    only: Annotated[
+        list[str] | None, typer.Option(help="fig1 ... fig5 (default: all).")
+    ] = None,
+) -> None:
+    """Regenerate the essay figures (T6.3)."""
+    from driftstream.analysis.figures import make_figures  # noqa: PLC0415
+
+    for name, res in make_figures(agg_dir, out_dir, only).items():
+        typer.echo(f"{name}: {res}")
 
 
 @analyze_app.command("tables")
-def analyze_tables() -> None:
-    """Regenerate every essay table."""
-    _not_implemented("analyze tables", "T6.4")
+def analyze_tables(
+    agg_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
+    out_dir: Annotated[Path, typer.Option()] = Path("results/tables"),
+    sota: Annotated[Path, typer.Option()] = Path(
+        "docs/sources/sota_table.yaml"
+    ),
+) -> None:
+    """Regenerate the essay tables (T6.4)."""
+    from driftstream.analysis.tables import make_tables  # noqa: PLC0415
+
+    for name, res in make_tables(agg_dir, out_dir, sota).items():
+        typer.echo(f"{name}: {res}")
 
 
 # --------------------------------------------------------------------------

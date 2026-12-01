@@ -162,6 +162,7 @@ def _summary(cfg: Mapping[str, Any], built: Any, result: Any) -> dict[str, Any]:
         "n_alarms": len(result.alarms),
         "promotions": result.promotions,
         "gate_decisions": result.gate_decisions,
+        "label_stats": result.label_stats,
         "family_recall": ev.family_recall(),
         "stream_meta": meta,
     }

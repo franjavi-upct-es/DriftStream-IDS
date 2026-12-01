@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from driftstream.analysis.tables import perf_table
 from driftstream.deploy.metrics_sink import read_topic
 from driftstream.deploy.parity import compare, evaluate_stream, write_parity
 from driftstream.deploy.runtime import StreamOutcome, batch_window, run_memory
@@ -282,30 +283,3 @@ def run_perf(
     frame = pd.DataFrame(rows)
     _write_summary(cfg, frame, "perf_summary.csv")
     return frame
-
-
-def perf_table(frame: pd.DataFrame) -> str:
-    """``tab3_stream_perf.md``: one row per E6 configuration."""
-    head = (
-        "| Partitions | Trigger (s) | Scorer | Flows/s | "
-        "Score p50 / p95 / p99 (ms) | E2E p95 (ms) | Bottleneck |\n"
-        "|---:|---:|---|---:|---|---:|---|\n"
-    )
-    lines = []
-    for _, r in frame.iterrows():
-        lines.append(
-            f"| {int(r['partitions'])} | {r['trigger_seconds']:g} | "
-            f"{r['scorer_variant']} | {r['throughput_flows_per_s']:.0f} | "
-            f"{r.get('score_latency_p50_ms', np.nan):.0f} / "
-            f"{r.get('score_latency_p95_ms', np.nan):.0f} / "
-            f"{r.get('score_latency_p99_ms', np.nan):.0f} | "
-            f"{r.get('e2e_latency_p95_ms', np.nan):.0f} | "
-            f"{r.get('bottleneck') or '—'} |"
-        )
-    return (
-        "<!-- results/tables/tab3_stream_perf.md -->\n"
-        "Table 3. Stream testbed throughput and latency (E6).\n\n"
-        + head
-        + "\n".join(lines)
-        + "\n"
-    )
