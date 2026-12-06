@@ -46,7 +46,7 @@ make stream-down
 Every service of the stream mode wraps the simulator's own components; with one
 flow per micro-batch the stream topology reproduces the simulator exactly
 (`tests/integration/test_stream_memory.py`). Dashboard:
-`make stream-monitoring`, then http://127.0.0.1:3000. Behind a TLS-inspecting
+`make stream-monitoring`, then <http://127.0.0.1:3000>. Behind a TLS-inspecting
 proxy, build with `DRIFTSTREAM_CA_BUNDLE=/path/ca.crt`.
 
 ## Repository layout

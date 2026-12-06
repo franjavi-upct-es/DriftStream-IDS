@@ -1,0 +1,22 @@
+{
+  "fig1": [
+    "results/figures/fig1_theory_vs_empirical.pdf",
+    "results/figures/fig1_theory_vs_empirical.png"
+  ],
+  "fig2": [
+    "results/figures/fig2_regret_heatmap.pdf",
+    "results/figures/fig2_regret_heatmap.png"
+  ],
+  "fig3": [
+    "results/figures/fig3_cic_timeline.pdf",
+    "results/figures/fig3_cic_timeline.png"
+  ],
+  "fig4": [
+    "results/figures/fig4_policies_burst.pdf",
+    "results/figures/fig4_policies_burst.png"
+  ],
+  "fig5": [
+    "results/figures/fig5_stream_parity.pdf",
+    "results/figures/fig5_stream_parity.png"
+  ]
+}

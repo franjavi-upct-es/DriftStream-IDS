@@ -18,6 +18,102 @@ Entry format:
 
 ---
 
+## 2026-12-06 — T6.5: the sanity review, and what the oracle bounds
+
+- **Context:** T6.5; `analyze sanity` → `results/aggregated/sanity.json` over
+  `results/runs` after the 2026-12-05 migration (one copy per run); checks as
+  changed on 2026-12-06 (decision log).
+- **Observation 1 (E2, oracle):** 10 of 725 E2 runs and 3 of 185 E2_lognormal
+  runs have whole-stream regret below −1 error/1,000 against the `arf` oracle;
+  the lowest is −6.54 (`results/runs/e2_kyoto_grid/225c4d9d/seed=2`, ≈ 9,700
+  fewer errors over 1,482,431 flows). All 13 are `batch` at B = 0.05, 12 of them
+  with `on_detect_sup`; no `arf` run goes below +2.25. For `batch`, B = 0.05,
+  `on_detect_sup`, the median regret rises with delay: 2.05 (D = 0), 2.07 (1 h),
+  3.01 (1 d), 8.49 (7 d); the negative values come from seeds 0 and 2 (E2) and 1
+  and 3 (E2_lognormal). The oracle's error rate is 1.61–1.72 % across seeds. The
+  budget check is clean in every family (spent ≤ B·N + C, released ≤ spent).
+- **Interpretation 1:** a model-class gap, not a leak (fairly sure):
+  HistGradientBoosting retrained on a 20,000-label window beats online ARF fed
+  every label on Kyoto. A leak would make delay irrelevant; here regret grows
+  with D and the label accounting holds. For H4 this means `batch` regret is
+  measured against an `arf` oracle and carries a model-class term that can be
+  negative.
+- **Observation 2 (static):** adaptive runs that lose to the static model by
+  more than 1 error/1,000: E1 88 of 960 (9.2 %), E4_policies 28 of 130 (21.5 %),
+  E1_lognormal 1 of 180 (0.6 %); none in E2, E2_lognormal or E4_burst. On CIC the
+  static model's regret is 347–349 errors/1,000. In E1, `batch` at B = 0.001
+  loses by up to 36.7 (medians 18–24; worst
+  `results/runs/e1_cic_grid/af31dfe3/seed=1`, periodic, D = 30 min), `batch` at
+  B = 0.01 by at most 4.5 (medians 1.5–2.3), and `arf` only at D ≥ 30 min, by up
+  to 63.0 (`results/runs/e1_cic_grid/d787558c/seed=3`, `on_detect_unsup`, B =
+  0.001, D = 2 h). In E4_policies (B = 0.01, D = 30 min): `arf` 15 runs (median
+  +3.1, max +17.1, `results/runs/e4_policies/89d320ec/seed=1`), `batch` 13
+  (median +1.5, max +5.1). The E1_lognormal run is
+  `results/runs/e1_lognormal/d1e98bc3/seed=1` (`batch`, periodic, B = 0.001,
+  +36.8).
+- **Interpretation 2 (probable, not yet checked run by run):** two mechanisms.
+  (a) With a tiny budget, retraining replaces a model fitted on the whole
+  warm-up with one fitted on a handful of labels, which can be worse than not
+  adapting; at B = 0.01 the loss stays within a few errors/1,000 of the
+  tolerance. (b) ARF fed labels 30 min–2 h late keeps learning the pre-drift
+  concept after an onset. Both are findings about label-starved adaptation,
+  not leaks: a leak makes adaptive runs better, not worse.
+- **Action:** check 1 gates each run against the D = 0, B = 1 reference of its
+  own learner: the `arf` oracle, and a new `batch_oracle` for `batch` runs
+  (`regret_1000_within`); check 2 passes at ≤ 5 % (decision log 2026-12-06), so
+  E1 and E4_policies still fail and stay explained here. Until the
+  `batch_oracle` runs exist (`make refs-batch-oracle`), `batch` runs are only
+  reported against the `arf` oracle, and check 1 does not gate E0, E3,
+  E3_ablations or E4_burst, which run only `batch`. Before the essay cites (a)
+  or (b), compare the macro-F1 series of the four worst runs above with their
+  static and oracle runs.
+
+## 2026-12-05 — Every simulator run existed three times
+
+- **Context:** `analyze aggregate` failed with "runs saw different flows";
+  `results/runs`, `simulate/runner.py` (`config_hash`).
+- **Observation:** each of the 7,545 E0–E4 runs had three copies (written on
+  2026-11-30, 12-01 and 12-05) with identical `metrics.parquet`, plus 4,320
+  stale `e0_theory` pilot runs with `sample_every` 1000, whose oracles sample
+  every 100 flows (the crash). The run hash included the `stream` node: Phase 5
+  (Dec 1) and the Spark driver-memory setting (Dec 5) each renamed every run, so
+  `skip_if_done` missed them and the suite ran again (about 6 h on Dec 5).
+  `load_runs` read every copy.
+- **Interpretation:** no number was wrong, but every one was counted three
+  times: anything aggregated from `results/runs` before the fix had triple n,
+  and the E0 CIs clustered by `config_hash` were too narrow.
+- **Action:** `run_hash` (no `stream`, no null `slice`) names simulator runs;
+  `load_runs` refuses duplicates; one copy per run kept, the other copies and
+  the pilot deleted (decision log 2026-12-05). Outputs from `aggregate` onwards
+  must be regenerated (`make results`).
+
+## 2026-12-04 — Phase 7: the literature confirms the gap, and names it too
+
+- **Context:** T7.1–T7.6, T7.8; `docs/sources/reading_list.md`,
+  `docs/sources/sota_table.yaml`, `essay/essay.md`, draft PDF built in the
+  workspace (6 pages, 2,065 words, 9 pending items).
+- **Observation 1 (Table 1):** of five drift-adaptation studies read in full
+  (INSOMNIA, OWAD, Chen et al., Mateen, Camarda et al.), four make a requested
+  label available immediately or at the next update; INSOMNIA states it
+  explicitly ("available as soon as the model needs them"). Mateen (RAID 2024)
+  is the exception: it adds a latency of 1–10 batches, but only as a robustness
+  test, and calls latency and error risk the two challenges of manual labelling.
+- **Observation 2 (budgets vs time):** budgets range from 0.5 % (Camarda) to 70
+  % (INSOMNIA) of traffic; none of the five varies label delay as a factor or
+  derives a bound from it.
+- **Observation 3 (newest work):** Apruzzese's ASIA CCS '26 SoK asks for
+  deployment-faithful testbeds and notes daily alarm triage in its case study,
+  but does not model when ground truth reaches the model.
+- **Observation 4 (law):** the NIS2 24 h/72 h clocks start when the entity
+  becomes aware of the incident (Art. 23(4)); a model that recovers late delays
+  awareness, which is a sharper prognosis argument than "faster is better".
+- **Interpretation:** the essay's claim is novel in the NIDS setting as scoped:
+  the gap is acknowledged (Grzenda 2020 for streams, Mateen for NIDS) but not
+  quantified as a floor.
+- **Action:** essay drafted with the E0 numbers (calibration v1, to be refreshed
+  after v2) and pending spans for E1–E6; `essay build --strict` keeps
+  placeholders out of the submission.
+
 ## 2026-12-01 — Phase 6: calibration v2, the full E0 report and the analysis pipeline
 
 - **Context:** T6.1–T6.5; `results/aggregated/e0_report.json` from the laptop

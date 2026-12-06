@@ -7,10 +7,17 @@ import json
 from pathlib import Path
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from driftstream import __version__
-from driftstream.cli import EXIT_NOT_IMPLEMENTED, _compose, _sweep_configs, app
+from driftstream.cli import (
+    EXIT_NOT_IMPLEMENTED,
+    _compose,
+    _not_implemented,
+    _sweep_configs,
+    app,
+)
 from driftstream.core.errors import ConfigError
 
 pytestmark = pytest.mark.unit
@@ -18,14 +25,9 @@ pytestmark = pytest.mark.unit
 runner = CliRunner()
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
 
+
 # Command paths from PROJECT_STRUCTURE.md §6, with the minimum arguments
 # each one needs to get past argument parsing.
-PLANNED_COMMANDS: list[list[str]] = [
-    ["essay", "build", "--format", "docx"],
-    ["essay", "wordcount"],
-]
-
-
 def test_help_lists_top_level_commands() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
@@ -40,10 +42,23 @@ def test_version_prints_package_version() -> None:
     assert result.output.strip() == __version__
 
 
-@pytest.mark.parametrize("argv", PLANNED_COMMANDS, ids=" ".join)
-def test_planned_command_exits_not_implemented(argv: list[str]) -> None:
-    result = runner.invoke(app, argv)
-    assert result.exit_code == EXIT_NOT_IMPLEMENTED, result.output
+def test_not_implemented_helper_exits_with_code_3() -> None:
+    # Every planned command is implemented since Phase 7; the helper stays
+    # for future commands (PROJECT_STRUCTURE.md §6).
+    with pytest.raises(typer.Exit) as exc:
+        _not_implemented("future command", "T9.9")
+    assert exc.value.exit_code == EXIT_NOT_IMPLEMENTED
+
+
+def test_essay_wordcount_command(tmp_path: Path) -> None:
+    src = tmp_path / "e.md"
+    src.write_text(
+        "---\nabstract: |\n  Two words.\n---\n\n# Intro\n\nOne two three.\n"
+    )
+    result = runner.invoke(app, ["essay", "wordcount", str(src)])
+    assert result.exit_code == 0, result.output
+    assert "abstract: 2" in result.output
+    assert "Intro: 3" in result.output
 
 
 def test_analyze_commands_are_implemented() -> None:

@@ -102,6 +102,20 @@ def test_batch_learner_single_class_gives_constant_prior() -> None:
     assert model.predict_proba_many(xs[:3]).tolist() == [1.0, 1.0, 1.0]
 
 
+def test_batch_learner_lone_label_above_early_stop_size() -> None:
+    # Above 10,000 labels HGB holds out a stratified split, which a class of
+    # one label breaks (batch_oracle at an attack edge): constant prior.
+    xs, _ = _blobs(10_001, 0)
+    ys = [0] * 10_000 + [1]
+    model = BatchLearner(("f_0", "f_1", "f_2"), ("c_0",), seed=0, max_iter=5)
+    model.fit_batch(xs, ys)
+    assert model.model is None
+    assert model.predict_proba_one(xs[0]) == pytest.approx(1 / 10_001)
+    # Below the threshold the lone label is still fitted, as before.
+    model.fit_batch(xs[:5_000] + xs[-1:], ys[:5_000] + ys[-1:])
+    assert model.model is not None
+
+
 def test_arf_learns_online_and_spawns_fresh() -> None:
     xs, ys = _blobs(1_500, 0)
     model = ARFLearner(n_models=3, seed=0)

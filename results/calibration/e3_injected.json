@@ -1,7 +1,13 @@
 {
   "experiment": "e3_injected",
   "procedure_version": 2,
-  "seeds": [100, 101, 102, 103, 104],
+  "seeds": [
+    100,
+    101,
+    102,
+    103,
+    104
+  ],
   "cells": [
     {
       "key": {

@@ -1,6 +1,7 @@
 # @package _global_
 # configs/experiment/e2_refs.yaml
-# References for E2 on Kyoto 2006+: oracle (arf, D = 0, B = 1) and static.
+# References for E2 on Kyoto 2006+: oracle (arf, D = 0, B = 1), static and
+# batch_oracle (batch, D = 0, B = 1; within-class reference of `batch` runs).
 experiment: e2_refs
 defaults:
     - override /dataset: kyoto2006
@@ -12,5 +13,5 @@ hydra:
         n_jobs: 16
     sweeper:
         params:
-            learner: oracle,static
+            learner: oracle,batch_oracle,static
             seed: range(0,5)

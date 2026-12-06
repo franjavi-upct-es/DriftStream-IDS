@@ -17,8 +17,10 @@ unsupervised   ``on_detect_unsup`` (ODU)      ``on_detect_unsup`` (ODU)
 
 ``static`` always gets the null policy. With ``run.policy_pairing:
 explicit`` the ``policy`` node is used as given (E4). ``run.gate: true``
-wraps the retraining policy in the promotion gate. The ``oracle``
-reference learner forces ``D = 0`` and ``B = 1`` with continuous learning.
+wraps the retraining policy in the promotion gate. A reference learner
+(``reference: oracle``) forces ``D = 0`` and ``B = 1``: the ``oracle``
+(ARF) learns every label continuously, the ``batch_oracle`` refits every
+``m_min`` labels on its label buffer (``RefitEveryPolicy``).
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ from driftstream.policies.on_detect import (
     OnDetectUnsupervised,
 )
 from driftstream.policies.periodic import PeriodicPolicy
+from driftstream.policies.refit import RefitEveryPolicy
 from driftstream.seeds import child_seeds, generators
 from driftstream.selection.hybrid import HybridSelector
 from driftstream.selection.random_selector import RandomSelector
@@ -307,7 +310,7 @@ def _policy(cfg: Cfg, learner: Learner, oracle_ref: bool) -> AdaptationPolicy:
     ds, run, pnode = cfg["dataset"], cfg["run"], cfg["policy"]
     m_min = int(ds.get("m_min", 500))
     if oracle_ref:
-        return ContinuousPolicy()
+        return ContinuousPolicy() if learner.online else RefitEveryPolicy(m_min)
     if isinstance(learner, StaticLearner):
         return NullPolicy()
     det_kind = cfg["detector"].get("kind", "none")

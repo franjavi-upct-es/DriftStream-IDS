@@ -18,12 +18,16 @@ from driftstream.data.synthetic import (
     gaussian_shift_stream,
 )
 from driftstream.evaluation.prequential import PrequentialEvaluator
+from driftstream.learners.arf import ARFLearner
+from driftstream.learners.batch import BatchLearner
 from driftstream.oracle.delay_models import ConstantDelay
 from driftstream.oracle.label_oracle import LabelOracle
+from driftstream.policies.continuous import ContinuousPolicy
+from driftstream.policies.refit import RefitEveryPolicy
 from driftstream.selection.random_selector import RandomSelector
-from driftstream.simulate.builder import pairing_error
+from driftstream.simulate.builder import _policy, pairing_error
 from driftstream.simulate.engine import Engine, LabelBuffer
-from driftstream.simulate.runner import config_hash, expand_sweep
+from driftstream.simulate.runner import config_hash, expand_sweep, run_hash
 
 pytestmark = pytest.mark.unit
 
@@ -248,6 +252,16 @@ def test_config_hash_ignores_seed_and_output() -> None:
     assert len(config_hash(a)) == 8
 
 
+def test_run_hash_ignores_stream_node_and_null_slice() -> None:
+    # Editing configs/stream must not rename (and re-run) simulator runs.
+    base = {"x": 1, "seed": 0}
+    h = run_hash(base)
+    assert run_hash({**base, "stream": {"trigger_seconds": 5}}) == h
+    assert run_hash({**base, "slice": None, "stream": {}}) == h
+    assert run_hash({**base, "slice": {"days": 30}}) != h
+    assert run_hash({"x": 2, "seed": 0}) != h
+
+
 def test_expand_sweep_cartesian_product_and_range() -> None:
     combos = expand_sweep({"a": "1,2", "seed": "range(0,3)"})
     assert len(combos) == 6
@@ -317,3 +331,13 @@ def test_gaussian_drift_keeps_bayes_error() -> None:
     b = recoverable_offset(a, s)
     assert np.hypot(a - s + a, b) == pytest.approx(2 * a)
     assert recoverable_offset(a, 0.0) == 0.0  # Δε = 0: stationary
+
+
+def test_oracle_reference_policy_follows_the_learner_class() -> None:
+    # oracle (ARF): continuous learning; batch_oracle: refit every m_min.
+    cfg = _cfg(learner={"reference": "oracle"}, detector={"kind": "none"})
+    cfg["dataset"] = {"m_min": 250}
+    assert isinstance(_policy(cfg, ARFLearner(2), True), ContinuousPolicy)
+    pol = _policy(cfg, BatchLearner(["a"]), True)
+    assert isinstance(pol, RefitEveryPolicy)
+    assert pol.n_labels == 250

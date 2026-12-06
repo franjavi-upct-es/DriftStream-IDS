@@ -56,9 +56,10 @@
    script and a commit.
 7. **Every file names itself.** The first line of every file is a comment
    holding its path relative to the repository root (`# path` or
-   `<!-- path -->`). Exempt: JSON and generated lock files. Exception: Hydra
-   files with a `# @package` directive carry it on line 2, because Hydra reads
-   the directive only on line 1. Enforced by
+   `<!-- path -->`; `% path` in TeX/BibTeX files and `-- path` in Lua files,
+   whose comment markers differ). Exempt: JSON and generated lock files.
+   Exception: Hydra files with a `# @package` directive carry it on line 2,
+   because Hydra reads the directive only on line 1. Enforced by
    `tests/unit/test_repo_conventions.py`.
 
 ---
@@ -103,7 +104,8 @@ driftstream-ids/
 │   │   ├── static.yaml
 │   │   ├── arf.yaml
 │   │   ├── batch.yaml
-│   │   └── oracle.yaml
+│   │   ├── oracle.yaml
+│   │   └── batch_oracle.yaml
 │   ├── detector/
 │   │   ├── none.yaml
 │   │   ├── adwin.yaml
@@ -245,6 +247,7 @@ driftstream-ids/
 │       │   ├── periodic.py
 │       │   ├── on_detect.py          # ODS and ODU
 │       │   ├── budget_burst.py
+│       │   ├── refit.py              # Refit every n labels (batch_oracle)
 │       │   └── gate.py               # Promotion gate wrapper
 │       │
 │       ├── simulate/
@@ -278,7 +281,8 @@ driftstream-ids/
 │       │   ├── hypotheses.py         # H1–H5 decisions (pre-registered rules) → hypotheses.json
 │       │   ├── sanity.py             # T6.5 checks → sanity.json
 │       │   ├── figures.py            # fig1–fig5 (validated palette, deterministic PDF + PNG)
-│       │   └── tables.py             # tab1–tab4 (Markdown + LaTeX/booktabs)
+│       │   ├── tables.py             # tab1–tab4 (Markdown + LaTeX/booktabs)
+│       │   └── essay.py              # Essay assembly (includes, pending spans), word count, Pandoc build
 │       │
 │       ├── tracking/
 │       │   └── mlflow_utils.py       # Logging runs/models (optional in simulate)
@@ -346,6 +350,7 @@ driftstream-ids/
 │   │   ├── test_stats.py             # Clustered OLS, TOST, Holm, Friedman/Wilcoxon, bootstrap, KM
 │   │   ├── test_analysis_outputs.py  # Tables (LaTeX escape), cell key, stream signature, change points
 │   │   ├── test_calibration_v2.py    # Stable crossing, random evaluation sample, single-class refusal
+│   │   ├── test_essay.py             # Includes, figures, pending spans, word count, strict; PDF build (slow)
 │   │   ├── test_injection.py         # E3 transform: prevalence, onset, thinning
 │   │   ├── test_config_tree.py       # Every group option and experiment composes
 │   │   ├── test_repo_conventions.py  # First-line path comment in every file
@@ -418,21 +423,24 @@ driftstream-ids/
 │   │   ├── 0016-shared-model-lifecycle.md
 │   │   ├── 0017-memory-transport.md
 │   │   └── 0018-process-model-and-scorer-placement.md
-│   └── sources/                      # (Phase 7)
-│       ├── sota_table.yaml           # Curated input of Table 1 (filled in T7.2)
-│       ├── reading_list.md           # Candidate sources with status
-│       └── verification.md           # Checklist for ◐ references and legal dates
+│   ├── essay_review.md               # Rubric self-review of the essay draft (T7.6)
+│   └── sources/
+│       ├── sota_table.yaml           # Table 1 cells, extracted from the papers with section refs (T7.2)
+│       ├── reading_list.md           # Candidates by idea, status, located claims (T7.1)
+│       └── verification.md           # References, legal dates and numbers checked (T7.5)
 │
-└── essay/                            # (Phase 7)
-    ├── essay.md                      # Pandoc Markdown source (English)
-    ├── refs.bib                      # BibTeX (12–15 essay sources)
+└── essay/
+    ├── README.md                     # Build commands, requirements, markup conventions
+    ├── essay.md                      # Pandoc Markdown source (English); includes results/ tables and figures
+    ├── refs.bib                      # BibTeX (15 essay sources)
     ├── template/
-    │   ├── reference.docx            # A4 Word style reference (if DOCX is required)
-    │   └── header.tex                # A4, margins, fonts for the PDF build
+    │   ├── header.tex                # Preamble: pending colour, small tables, captions
+    │   └── pdf.yaml                  # A4, 11 pt TeX Gyre Termes, 2.5 cm margins
+    ├── filters/
+    │   └── pending.lua               # Renders [..]{.pending} spans in red
     ├── csl/
-    │   └── ieee.csl                  # Citation style (switch if the course requires)
-    ├── figures/                      # Copied from results/figures at build time
-    └── build/                        # essay.pdf / essay.docx (ignored)
+    │   └── ieee.csl                  # IEEE citation style (CSL project, unmodified)
+    └── build/                        # essay.pdf / essay.docx / essay.processed.md (ignored)
 ```
 
 ---
@@ -714,14 +722,14 @@ the ROADMAP task that will implement them.
 | `driftstream analyze aggregate [--family E1 …] [--experiment <exp> …] [--families-file …]`                              | Per family of `configs/analysis/families.yaml`: `results/aggregated/<family>/{runs,onsets,series}.parquet`; stream summaries → `stream/{e5_parity,e6_perf}.parquet`; optional per-experiment `<exp>_summary.parquet` | ✅   |
 | `driftstream analyze e0 [--runs-root …] [--calibration …]`                                                              | Theory vs. simulation on E0; E0 parts of H1–H4 → `e0_runs.parquet`, `e0_report.json`                                                                                                                                 | ✅   |
 | `driftstream analyze hypotheses [--agg-dir …]`                                                                          | Pre-registered H1–H4 decisions, H5 and exploratory comparisons → `hypotheses.json` (+ `E4_burst/gain.parquet`)                                                                                                       | ✅   |
-| `driftstream analyze sanity [--tol-regret 1.0]`                                                                         | T6.5 checks per family → `sanity.json`                                                                                                                                                                               | ✅   |
+| `driftstream analyze sanity [--tol-regret 1.0] [--max-share-worse 0.05]`                                                | T6.5 checks per family → `sanity.json`                                                                                                                                                                               | ✅   |
 | `driftstream analyze figures [--only fig1 …]` / `tables [--sota …]`                                                     | Regenerate fig1–fig5 / tab1–tab4; missing inputs are reported as skipped                                                                                                                                             | ✅   |
 | `driftstream stream up [--monitoring] [--no-build]` / `down [--volumes]`                                                | Docker compose lifecycle (profile `core`, + `monitoring`)                                                                                                                                                            | ✅   |
 | `driftstream stream status`                                                                                             | Kafka and MLflow reachability (exit 1 if down)                                                                                                                                                                       | ✅   |
 | `driftstream stream run [overrides] [--transport kafka,memory] [--triggers 1,5,30] [--seeds 0-2] [--force]`             | E5: simulator reference + one stream run per transport × trigger → `parity.json`, `parity_summary.csv`; E6 (`partitions_levels` in the experiment): perf grid → `results/tables/tab3_stream_perf.md`                 | ✅   |
 | `driftstream stream compare --run <dir> --sim <dir>`                                                                    | Offline evaluation + parity of one stream run                                                                                                                                                                        | ✅   |
-| `driftstream essay build [--format pdf\|docx]`                                                                          | Pandoc build                                                                                                                                                                                                         | T7.8 |
-| `driftstream essay wordcount`                                                                                           | Word count excluding references                                                                                                                                                                                      | T7.4 |
+| `driftstream essay build [--format pdf\|docx] [--strict]`                                                               | Pandoc build into `essay/build/`; pulls tables/figures from `results/`, missing ones and `{.pending}` spans shown in red; `--strict` refuses while any remain                                                        | ✅   |
+| `driftstream essay wordcount [path]`                                                                                    | Words per section (abstract + body + captions; no references, tables, comments) vs 2,500 ± 10 %                                                                                                                      | ✅   |
 
 ---
 
@@ -802,7 +810,7 @@ results/stream/e6_throughput/<hash>/seed=0/p=3/trigger=1s/map_in_pandas/perf.jso
 
 `make help` lists every target with its description.
 
-| Target                                             | Command (summary)                                                                                | Expected duration\*             |
+| Target                                             | Command (summary)                                                                                | Expected duration*              |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------- |
 | `make setup`                                       | `uv sync --all-groups --all-extras && pre-commit install`                                        | minutes                         |
 | `make lint`                                        | `ruff check . && ruff format --check . && lint-imports`                                          | seconds                         |
@@ -817,6 +825,7 @@ results/stream/e6_throughput/<hash>/seed=0/p=3/trigger=1s/map_in_pandas/perf.jso
 | `make e0`                                          | calibrate → refs → controls → grid → `analyze e0`                                                | ≈ 1 h on 16 workers             |
 | `make e0-sensitivity`                              | ADWIN δ and KS `w_test` sweeps (T4.7)                                                            | minutes                         |
 | `make e1` … `make e4`, `make e3-att`               | calibrate (E1–E3) → references → grids → variants                                                | see ARCHITECTURE §11.8          |
+| `make refs-batch-oracle`                           | only the `batch_oracle` references of E0–E3 (within-class sanity check)                          | hours (every `m_min` labels, an HGB refit)|
 | `make stream-up` / `stream-down` / `stream-status` | docker compose profile `core` (first build of the Spark image: ~10 min)                          | ~1 min                          |
 | `make stream-monitoring`                           | `core` + Prometheus/Grafana (127.0.0.1:3000)                                                     | ~1 min                          |
 | `make stream-smoke`                                | `pytest -m stream tests/e2e` on the running stack                                                | ~1 min                          |
@@ -824,7 +833,8 @@ results/stream/e6_throughput/<hash>/seed=0/p=3/trigger=1s/map_in_pandas/perf.jso
 | `make stream-e5-memory`                            | E5 deterministic decomposition only (no docker)                                                  | minutes                         |
 | `make stream-e6`                                   | E6: partitions 1/3/6 × triggers 1/5 s × 2 scorer variants                                        | ≈ 1–2 h                         |
 | `make results`                                     | `aggregate` → `analyze-e0` → `hypotheses` → `sanity` → `figures` → `tables` (each also a target) | minutes                         |
-| `make essay`                                       | Build PDF (and DOCX if configured)                                                               | seconds                         |
+| `make essay` / `make essay-strict`                 | Draft PDF / submission PDF (fails while results are pending)                                     | seconds                         |
+| `make wordcount`                                   | Essay words per section                                                                          | seconds                         |
 | `make all`                                         | Everything, in order                                                                             | ~1–2 days compute               |
 | `make clean-interim`                               | Remove `data/interim/`                                                                           | —                               |
 
@@ -1030,15 +1040,16 @@ Experiment card template:
 
 ## 14. Essay workspace
 
-| Item         | Convention                                                                                                                       |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| Source       | `essay/essay.md` (Pandoc Markdown, English, British or American spelling: pick one and keep it consistent)                       |
-| Length       | ≈ 2,500 words excluding references; checked with `driftstream essay wordcount`                                                   |
-| Format       | A4; body 11–12 pt; title + 100-word abstract on page 1, Introduction right below                                                 |
-| Citations    | `refs.bib` + CSL (IEEE by default; switch if the course specifies another style)                                                 |
-| Figures      | Max 2 figures + 2 tables (Table 1 SotA, Table 2 D×B); generated by `analysis/`                                                   |
-| Build        | `pandoc essay.md --citeproc -o build/essay.pdf` (or `.docx` with `reference.docx`)                                               |
-| Traceability | Every number in the text carries an HTML comment with its source run, e.g. `<!-- src: results/aggregated/hypotheses.json#H3 -->` |
+| Item            | Convention                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source          | `essay/essay.md` (Pandoc Markdown, English, British spelling, `lang: en-GB`)                                                                                |
+| Length          | ≈ 2,500 words excluding references; checked with `driftstream essay wordcount`                                                                              |
+| Format          | A4; body 11–12 pt; title + 100-word abstract on page 1, Introduction right below                                                                            |
+| Citations       | `refs.bib` + CSL (IEEE by default; switch if the course specifies another style)                                                                            |
+| Figures         | Max 2 figures + 2 tables (Table 1 SotA, Table 2 D×B); generated by `analysis/` and included by the build (`<!-- include: … -->`, `![…](results/figures/…)`) |
+| Build           | `driftstream essay build` (Pandoc + citeproc + XeLaTeX, `essay/README.md`)                                                                                  |
+| Pending results | `[…]{.pending}` spans, red in the PDF; `--strict` refuses to build while any remain                                                                         |
+| Traceability    | Every number in the text carries an HTML comment with its source run, e.g. `<!-- src: results/aggregated/hypotheses.json#H3 -->`                            |
 
 Section files are optional. If the draft grows unwieldy, split into
 `essay/sections/0N_*.md` and concatenate in the build.

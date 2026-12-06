@@ -129,13 +129,13 @@ def _fmt_delay(d: float) -> str:
 
 # --------------------------------------------------------------------- tab1
 SOTA_COLUMNS = (
-    ("work", "Work"),
-    ("year", "Year"),
-    ("dataset", "Data"),
-    ("drift", "Drift handling"),
-    ("labels", "Label model"),
+    ("study", "Study"),
+    ("approach", "Approach"),
+    ("data", "Data (span)"),
+    ("labels", "Label availability"),
+    ("budget", "Budget"),
     ("delay", "Delay modelled"),
-    ("streaming", "Streaming system"),
+    ("result", "Headline result"),
 )
 
 
@@ -155,16 +155,17 @@ def sota_table(source: Path) -> tuple[str, str]:
     head = [h for _, h in SOTA_COLUMNS]
     path = "results/tables/tab1_sota"
     title = (
-        "Table 1. Streaming NIDS and concept-drift work most related to "
-        "this study."
+        "Table 1. Drift adaptation for NIDS (and one neighbouring security "
+        "domain): how each study makes labels available."
     )
     md = _md(title, path + ".md", head, " ".join(["---"] * len(head)), rows)
+    width = r"p{0.11\linewidth}" * len(head)
     tex = _tex(
         title.removeprefix("Table 1. "),
         "tab:sota",
         path + ".tex",
         head,
-        "l" * len(head),
+        width,
         rows,
     )
     return md, tex

@@ -2,8 +2,9 @@
 """Run one config + seed, or a whole sweep (ROADMAP T3.8).
 
 A run is identified by the hash of its resolved config (without ``seed``,
-``output_root``, ``track_mlflow`` and ``hydra``) plus its seed; its outputs
-go to ``<output_root>/<experiment>/<config_hash>/seed=<seed>/``. A run
+``output_root``, ``track_mlflow`` and ``hydra``; see :func:`run_hash` for
+the simulator) plus its seed; its outputs go to
+``<output_root>/<experiment>/<run_hash>/seed=<seed>/``. A run
 whose directory holds ``_DONE`` is skipped (``skip_if_done``); a partial
 directory is deleted and the run starts again.
 
@@ -32,6 +33,7 @@ from typing import Any
 import yaml
 
 from driftstream.core.errors import ConfigError
+from driftstream.core.identity import config_hash, run_hash
 from driftstream.evaluation.onsets import match_alarms
 from driftstream.evaluation.writer import clear_partial, is_done, write_run
 from driftstream.seeds import child_seeds
@@ -43,25 +45,12 @@ __all__ = [
     "expand_sweep",
     "run_config",
     "run_dir_for",
+    "run_hash",
     "run_many",
 ]
 
 log = logging.getLogger(__name__)
-_IDENTITY_EXCLUDED = (
-    "seed",
-    "output_root",
-    "track_mlflow",
-    "hydra",
-    "skip_if_done",
-)
 _RANGE = re.compile(r"^range\((-?\d+)\s*,\s*(-?\d+)(?:\s*,\s*(-?\d+))?\)$")
-
-
-def config_hash(cfg: Mapping[str, Any]) -> str:
-    """First 8 hex digits of the SHA-256 of the canonical config."""
-    ident = {k: v for k, v in cfg.items() if k not in _IDENTITY_EXCLUDED}
-    text = yaml.safe_dump(ident, sort_keys=True, default_flow_style=False)
-    return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
 def run_dir_for(cfg: Mapping[str, Any]) -> Path:
@@ -69,7 +58,7 @@ def run_dir_for(cfg: Mapping[str, Any]) -> Path:
     return (
         Path(cfg["output_root"])
         / str(cfg["experiment"])
-        / config_hash(cfg)
+        / run_hash(cfg)
         / f"seed={int(cfg['seed'])}"
     )
 
@@ -244,9 +233,9 @@ def run_config(cfg: Mapping[str, Any], *, force: bool = False) -> RunOutcome:
     sha, dirty = _git()
     ds = cfg["dataset"]
     manifest = {
-        "run_id": f"{cfg['experiment']}/{config_hash(cfg)}/seed={seed}",
+        "run_id": f"{cfg['experiment']}/{run_hash(cfg)}/seed={seed}",
         "experiment": cfg["experiment"],
-        "config_hash": config_hash(cfg),
+        "config_hash": run_hash(cfg),
         "git_sha": sha,
         "git_dirty": dirty,
         "data_checksums": {

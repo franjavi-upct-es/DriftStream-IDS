@@ -758,13 +758,20 @@ def analyze_sanity(
     agg_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
     families_file: Annotated[Path, typer.Option()] = _FAMILIES,
     tol_regret: Annotated[float, typer.Option()] = 1.0,
+    max_share_worse: Annotated[
+        float,
+        typer.Option(help="Largest share of runs allowed to lose to static."),
+    ] = 0.05,
 ) -> None:
     """Sanity review of the aggregated results (T6.5)."""
     from driftstream.analysis.outcomes import load_families  # noqa: PLC0415
     from driftstream.analysis.sanity import sanity_report  # noqa: PLC0415
 
     report = sanity_report(
-        agg_dir, load_families(families_file), tol_regret=tol_regret
+        agg_dir,
+        load_families(families_file),
+        tol_regret=tol_regret,
+        max_share_worse=max_share_worse,
     )
     path = agg_dir / "sanity.json"
     path.write_text(json.dumps(report, indent=2, default=str) + "\n")
@@ -1008,15 +1015,47 @@ def essay_build(
     fmt: Annotated[
         EssayFormat, typer.Option("--format", help="Output format.")
     ] = EssayFormat.PDF,
+    strict: Annotated[
+        bool,
+        typer.Option(help="Fail while results are pending (submission)."),
+    ] = False,
+    root: Annotated[Path, typer.Option(help="Repository root.")] = Path(),
 ) -> None:
-    """Build the essay with Pandoc."""
-    _not_implemented("essay build", "T7.8")
+    """Build the essay with Pandoc (T7.8).
+
+    Generated tables and figures are pulled from ``results/``; missing
+    ones and ``[...]{.pending}`` spans are printed in red. Use
+    ``--strict`` for the submitted version.
+    """
+    from driftstream.analysis.essay import build  # noqa: PLC0415
+
+    try:
+        rep = build(root, fmt=fmt.value, strict=strict)
+    except RuntimeError as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(code=1) from err
+    typer.echo(f"output: {rep.output}")
+    if rep.pages is not None:
+        typer.echo(f"pages: {rep.pages}")
+    typer.echo(f"words: {rep.words.total} (target 2,500 ± 10 %)")
+    typer.echo(f"pending spans: {rep.words.pending}")
+    for rel in rep.missing:
+        typer.echo(f"missing result: {rel}")
 
 
 @essay_app.command("wordcount")
-def essay_wordcount() -> None:
-    """Count essay words, excluding the references."""
-    _not_implemented("essay wordcount", "T7.4")
+def essay_wordcount(
+    path: Annotated[Path, typer.Argument()] = Path("essay/essay.md"),
+) -> None:
+    """Count essay words, excluding references, tables and comments."""
+    from driftstream.analysis.essay import count_words  # noqa: PLC0415
+
+    wc = count_words(path.read_text(encoding="utf-8"))
+    typer.echo(f"abstract: {wc.abstract}")
+    for name, n in wc.sections.items():
+        typer.echo(f"{name}: {n}")
+    status = "ok" if wc.within_target() else "outside 2,500 ± 10 %"
+    typer.echo(f"total: {wc.total} ({status}); pending spans: {wc.pending}")
 
 
 if __name__ == "__main__":  # pragma: no cover

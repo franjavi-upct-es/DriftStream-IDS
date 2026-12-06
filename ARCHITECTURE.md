@@ -2,9 +2,9 @@
 
 # DriftStream-IDS — ARCHITECTURE
 
-> **Working title of the essay:** _Verification Latency: Why Concept-Drift
-> Adaptation in Streaming Network Intrusion Detection Fails When Labels Arrive
-> Late_
+> **Essay title (draft, Phase 7):** _Late Labels, Slow Recovery: Verification
+> Latency as the Hidden Floor of Drift Adaptation in Streaming Network Intrusion
+> Detection_ (`essay/essay.md`)
 >
 > **Companion documents:** `PROJECT_STRUCTURE.md` (where everything lives),
 > `ROADMAP.md` (what gets done, in which order, with which acceptance criteria),
@@ -195,8 +195,8 @@ delayed, budgeted labels are.
 
 The budget is enforced by a **token bucket**:
 
-- Each arriving flow adds $B$ tokens. The bucket is capped at $C$ (default
-  $C = 50$ tokens, configurable).
+- Each arriving flow adds $B$ tokens. The bucket is capped at $C$ (default $C =
+  50$ tokens, configurable).
 - A query consumes 1 token. A query is allowed only if tokens ≥ 1.
 - This guarantees $\sum_{j \le i} q_j \le B \cdot i + C$ for every prefix $i$
   (the hard constraint, property-tested). It also allows **saving** tokens for a
@@ -270,9 +270,9 @@ exactly the same indices as River's ADWIN (`tests/unit/test_adwin_replay.py`).
 `adwin_replay.n_star` computes $n^\*$ by a **mean-field replay** of that rule
 (expected Bernoulli statistics, exact bucket boundaries, check clock averaged
 over its phase). It matches River Monte Carlo within ≈ 5 % without censoring,
-whereas the first-order approximation
-$n^\* \propto \ln(1/\delta)/\Delta\varepsilon^2$ is off by up to 2.7×
-(`docs/theory.md` §3.3). Because the replay already includes the check clock:
+whereas the first-order approximation $n^\* \propto
+\ln(1/\delta)/\Delta\varepsilon^2$ is off by up to 2.7× (`docs/theory.md` §3.3).
+Because the replay already includes the check clock:
 
 $$
 \boxed{\;\mathbb{E}[\tau^{sup}_{det}] \approx D + \frac{n^\*}{\rho B \lambda}\;}
@@ -284,9 +284,8 @@ A two-sample KS test compares a reference window of $w_{ref}$ scores (captured
 after the last (re)training) with the latest $w_{test}$ scores, every $k$
 arrivals, and alarms after $p$ consecutive rejections at level $\alpha$. A test
 window with a post-drift share $f$ is the mixture $fF_1 + (1-f)F_0$, whose KS
-distance to $F_0$ is exactly $f\,d_{KS}$. Rejection therefore needs
-$f \ge c_{KS} = \text{crit}(\alpha, w_{ref},
-w_{test}) / d_{KS}$, and
+distance to $F_0$ is exactly $f\,d_{KS}$. Rejection therefore needs $f \ge
+c_{KS} = \text{crit}(\alpha, w_{ref}, w_{test}) / d_{KS}$, and
 
 $$
 \boxed{\;\mathbb{E}[\tau^{unsup}_{det}] \approx \frac{c_{KS}\,w_{test} + (p - \tfrac12)\,k}{\lambda}\;}
@@ -350,6 +349,12 @@ Under A1–A6, $R \approx \lambda\,\Delta\varepsilon\,\tau_{rec}$, which is
 its second term. A burst lowers $R$ by at most $\Delta\varepsilon\,C/B$ excess
 errors, independently of $D$. Regret is reported per 1,000 flows, so values are
 comparable across datasets.
+
+The oracle is `arf` with $D = 0$, $B = 1$ for every run (§9.1), so the regret of
+a `batch` run also contains a model-class term, which can be negative. A second
+reference, `batch_oracle` ($D = 0$, $B = 1$, refitted every `m_min` labels),
+gives `batch` runs a **within-class** regret; it serves the sanity review and
+diagnostics, and does not replace $R$ in H4.
 
 ### 4.6 What would falsify the thesis
 
@@ -739,6 +744,7 @@ counts are in `docs/data_cards/cicids2017.md`.
 | `arf`    | Adaptive Random Forest (Gomes et al. 2017)       | River `forest.ARFClassifier`                  | `n_models=10`, `seed` from run seed, internal ADWIN warning/drift detectors | Main online learner        |
 | `batch`  | Sliding-window retrain                           | scikit-learn `HistGradientBoostingClassifier` | buffer `20_000` labels, `max_iter=200`, class-balanced weights              | Main batch learner         |
 | `oracle` | `arf` with `D = 0`, `B = 1`                      | River                                         | —                                                                           | Upper reference for regret |
+| `batch_oracle` | `batch` with `D = 0`, `B = 1`              | scikit-learn                                  | refit every `m_min` labels on the latest `20_000` (`RefitEveryPolicy`)       | Within-class reference for `batch` runs |
 
 Notes:
 
@@ -850,7 +856,11 @@ injection, slice and seed, i.e. of everything that decides which flows are
 streamed and in which order. Delay, budget, learner, detector and policy are not
 part of it, so all of them share one oracle per stream and seed. A run whose
 stream matches no reference (e.g. the A-FEAT and A-ATT ablations) keeps its
-detection outcomes and gets no recovery or regret.
+detection outcomes and gets no recovery or regret. Recovery, regret and the
+Kyoto change points use the `arf` oracle; each run is also paired with the
+$D = 0$, $B = 1$ reference of its own learner, if there is one
+(`regret_1000_within`: `oracle` for `arf` runs, `batch_oracle` for `batch`
+runs).
 
 Outcomes are computed per (run, onset) over $[t_{0,k}, t_{0,k+1})$, the interval
 until the next onset or the end of the stream: $\tau_{det}$, $\tau_{rec}$
@@ -879,14 +889,14 @@ segmentation). The whole-run regret against the oracle is kept per run for H4.
 ### 11.2 E0 — Theory validation
 
 - **Streams:**
-    - (a) Gaussian two-class stream with a mean shift at $t_0$ (changes $P(x)$
+  - (a) Gaussian two-class stream with a mean shift at $t_0$ (changes $P(x)$
       and $P(y \mid x)$). The attack mean moves along $f_0$ so that the old
       rule's error rises by exactly $\Delta\varepsilon$, and along $f_1$ so that
       the class separation (hence the Bayes error $\varepsilon_0$) is unchanged:
       the whole jump is recoverable (assumption A6);
-    - (b) River `synth.SEA` with an abrupt switch between two variants, which
+  - (b) River `synth.SEA` with an abrupt switch between two variants, which
       only changes $P(y \mid x)$: the negative control for H2;
-    - (c) the Gaussian stream with $\Delta\varepsilon = 0$ (stationary): the
+  - (c) the Gaussian stream with $\Delta\varepsilon = 0$ (stationary): the
       detectors' false-alarm rate.
 - **Learner:** `batch` (HGB, retrained by ODS/ODU). Its error stays at
   $\varepsilon_1$ until it is retrained (A1). ARF keeps learning online, which
@@ -896,15 +906,15 @@ segmentation). The whole-run regret against the oracle is kept per run for H4.
 - **Evaluation window:** 1,000 flows sampled every 100 (the default 10,000-flow
   window would add up to 1,000 s of lag to $\tau_{rec}$ at $\lambda = 10$).
 - **Factors:**
-    - $D$ ∈ {0, 250, 500, 1000, 2000, 4000} seconds;
-    - $B$ ∈ {0.005, 0.01, 0.02, 0.05};
-    - $\rho$ ∈ {0.25, 0.5, 1.0};
-    - $\lambda$ = 10 flows/s;
-    - $\Delta\varepsilon$ ∈ {0.1, 0.2, 0.3} via shift magnitude
+  - $D$ ∈ {0, 250, 500, 1000, 2000, 4000} seconds;
+  - $B$ ∈ {0.005, 0.01, 0.02, 0.05};
+  - $\rho$ ∈ {0.25, 0.5, 1.0};
+  - $\lambda$ = 10 flows/s;
+  - $\Delta\varepsilon$ ∈ {0.1, 0.2, 0.3} via shift magnitude
       (`dataset.target_delta_eps`);
-    - detector ∈ {`adwin`, `ks_scores`}.
-- **Seeds:** 10 (analysis) + 5 calibration seeds (100–104) for
-  $\varepsilon_0, \varepsilon_1, d_{KS}, m_a$ (`driftstream calibrate`).
+  - detector ∈ {`adwin`, `ks_scores`}.
+- **Seeds:** 10 (analysis) + 5 calibration seeds (100–104) for $\varepsilon_0,
+  \varepsilon_1, d_{KS}, m_a$ (`driftstream calibrate`).
 - **Experiments:** `e0_theory` (4,320 runs), `e0_controls` (240), `e0_refs` (30
   oracle references); `make e0` runs all of them and `driftstream analyze e0`
   applies the E0 parts of the decision rules.
@@ -1030,10 +1040,10 @@ order** and documented:
     - **H1/H2:** OLS of $\tau_{det}$ on $D$ and $1/(\rho B)$; report slopes with
       95 % CIs; cluster-robust SEs by configuration; H2 uses an equivalence test
       (TOST).
-    - **H3:** proportion of runs satisfying
-      $\tau_{rec} \ge D + (m_a - C)^+/(B\lambda)$ (log-normal variants: the
-      expected floor), with $m_a$ estimated on calibration seeds disjoint from
-      the analysis seeds; relative prediction error distribution.
+    - **H3:** proportion of runs satisfying $\tau_{rec} \ge D + (m_a -
+      C)^+/(B\lambda)$ (log-normal variants: the expected floor), with $m_a$
+      estimated on calibration seeds disjoint from the analysis seeds; relative
+      prediction error distribution.
     - **H4:** regression of $R$ on $D$; burst gain $= R_{ODU} - R_{burst}$
       regressed on $D$ (expected slope ≈ 0) and compared with the bound
       $\Delta\varepsilon\,C/B$.

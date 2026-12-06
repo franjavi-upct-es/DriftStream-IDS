@@ -1,0 +1,22 @@
+# essay/template/pdf.yaml
+# Page layout of the PDF (course rule: A4, body 11-12 pt, title and
+# 100-word abstract on page 1 with the Introduction right below).
+papersize: a4
+fontsize: 11pt
+geometry:
+  - a4paper
+  - margin=2.5cm
+# TeX Gyre Termes, loaded by file name: XeTeX then finds it through
+# kpathsea (TeX Live), whether or not fontconfig lists the TeX fonts.
+mainfont: texgyretermes
+mainfontoptions:
+  - Extension=.otf
+  - UprightFont=*-regular
+  - BoldFont=*-bold
+  - ItalicFont=*-italic
+  - BoldItalicFont=*-bolditalic
+linestretch: 1.05
+colorlinks: true
+linkcolor: black
+citecolor: black
+urlcolor: blue

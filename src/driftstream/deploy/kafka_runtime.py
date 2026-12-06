@@ -90,6 +90,8 @@ class KafkaSettings:
     scorer_variant: str
     spark_master: str
     spark_packages: str
+    spark_driver_memory: str
+    max_offsets_per_trigger: int
     registry: str
     mlflow_uri: str
     max_records: int
@@ -117,6 +119,8 @@ class KafkaSettings:
             spark_packages=os.environ.get(
                 "DRIFTSTREAM_SPARK_PACKAGES", str(st.get("spark_packages", ""))
             ),
+            spark_driver_memory=str(st.get("spark_driver_memory", "4g")),
+            max_offsets_per_trigger=int(st.get("max_offsets_per_trigger", 0)),
             registry=str(st.get("registry", "file")),
             mlflow_uri=os.environ.get(
                 "DRIFTSTREAM_MLFLOW_URI", str(st.get("mlflow_uri", ""))
@@ -250,11 +254,18 @@ def _spark_cmd(
         str(out_dir / "spark-checkpoint"),
         "--partitions",
         str(settings.partitions),
+        "--driver-memory",
+        settings.spark_driver_memory,
+        "--max-offsets",
+        str(settings.max_offsets_per_trigger),
         "--ready-file",
         str(out_dir / "scorer.ready"),
         "--stats-file",
         str(out_dir / "stats" / "scorer.json"),
     ]
+
+
+_REPORT_EVERY_S = 30.0
 
 
 def _progress(out_dir: Path) -> dict[str, Any]:
@@ -493,7 +504,21 @@ def _monitor(
     deadline = time.monotonic() + settings.timeout_seconds
     samples: list[dict[str, Any]] = []
     probe = _ResourceProbe(pids)
-    while _progress(out_dir).get("scored", 0) < n:
+    start = time.monotonic()
+    next_report = start + _REPORT_EVERY_S
+    while (scored := int(_progress(out_dir).get("scored", 0))) < n:
+        now = time.monotonic()
+        if now >= next_report:
+            # A long replay (e.g. Kyoto x3600: 12 wall minutes per trigger)
+            # is otherwise silent and looks hung.
+            print(
+                f"[stream] trigger={settings.trigger_seconds:g}s "
+                f"scored {scored}/{n} ({100 * scored / n:.0f}%) "
+                f"after {now - start:.0f} s",
+                file=sys.stderr,
+                flush=True,
+            )
+            next_report = now + _REPORT_EVERY_S
         for name, proc in procs.items():
             if name != "replayer" and not proc.is_alive():
                 raise RuntimeError(

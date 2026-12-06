@@ -27,7 +27,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from driftstream.analysis.aggregate import load_config, load_metrics, load_runs
+from driftstream.analysis.aggregate import (
+    ORACLE_LEARNER,
+    load_config,
+    load_metrics,
+    load_runs,
+)
 from driftstream.evaluation.recovery import recovery_time
 from driftstream.evaluation.regret import paired_regret
 from driftstream.theory.bounds import predict
@@ -142,6 +147,7 @@ def e0_frame(runs_root: Path, calibration: Path) -> pd.DataFrame:
             int(r["seed"]),
         ): load_metrics(Path(str(r["run_dir"])))
         for r in refs.to_dict("records")
+        if r["learner"] == ORACLE_LEARNER
     }
     rows: list[dict[str, Any]] = []
     for _, row in runs.iterrows():

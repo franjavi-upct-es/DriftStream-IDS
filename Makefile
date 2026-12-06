@@ -9,11 +9,11 @@ PYTEST  := $(RUN) pytest
 .DEFAULT_GOAL := help
 .PHONY: stream-monitoring help setup lint format typecheck test test-all coverage check e0-sensitivity e3-att \
 	data bench e0 e1 e2 e3 e4 stream-up stream-down stream-status stream-smoke \
-	stream-e5 stream-e5-memory stream-e6 aggregate analyze-e0 hypotheses sanity figures tables results essay all clean-interim
+	stream-e5 stream-e5-memory stream-e6 refs-batch-oracle aggregate analyze-e0 hypotheses sanity figures tables results essay essay-strict wordcount all clean-interim
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-20s %s\n", $$1, $$2}'
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------- Phase 0
 setup: ## Create the environment (PySpark, Kafka, MLflow) and the git hooks
@@ -83,6 +83,12 @@ e3: ## E3 injected drift: calibrate, refs, grid, A-FEAT ablation
 	$(RUN) driftstream run experiment=e3_injected
 	$(RUN) driftstream run experiment=e3_ablations
 
+refs-batch-oracle: ## Only the batch_oracle references of E0-E3 (within-class, hours)
+	$(RUN) driftstream run experiment=e0_refs learner=batch_oracle
+	$(RUN) driftstream run experiment=e3_refs learner=batch_oracle
+	$(RUN) driftstream run experiment=e1_refs learner=batch_oracle
+	$(RUN) driftstream run experiment=e2_refs learner=batch_oracle
+
 e3-att: ## E3 A-ATT ablation (second ETL with attempted flows as attacks)
 	$(RUN) driftstream data etl --dataset cic dataset.attempted_policy=attack dataset.processed_dir=data/processed/cicids2017_att
 	$(RUN) driftstream run experiment=e3_ablations_att
@@ -139,8 +145,14 @@ tables: ## Regenerate the essay tables (T6.4)
 
 results: aggregate analyze-e0 hypotheses sanity figures tables ## Every analysis output from stored runs (Phase 6)
 
-essay: ## Build the essay PDF
+essay: ## Build the draft essay PDF (pending results shown in red)
 	$(RUN) driftstream essay build --format pdf
+
+essay-strict: ## Submission build: fails while any result is pending
+	$(RUN) driftstream essay build --format pdf --strict
+
+wordcount: ## Essay words per section (target 2,500 +/- 10 %)
+	$(RUN) driftstream essay wordcount
 
 all: data test e0 e1 e2 e3 e4 stream-e5 stream-e6 \
 	results essay ## Full pipeline

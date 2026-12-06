@@ -6,7 +6,9 @@ when a policy asks for a retrain; ``StaticLearner`` is fitted once on the
 warm-up slice and never updated (the lower reference). Both encode
 features with the encoder fitted at the first fit (the warm-up slice) and
 use class-balanced sample weights. A training set with a single class
-gives a constant model (its prior), so a retrain never crashes a run.
+gives a constant model (its prior), so a retrain never crashes a run; so
+does one above ``_EARLY_STOP_MIN`` labels with a class of a single label,
+which HGB's stratified early-stopping split cannot hold out.
 """
 
 from __future__ import annotations
@@ -22,6 +24,11 @@ from driftstream.learners.base import FeatureEncoder, balanced_weights
 from driftstream.learners.serialization import snapshot
 
 __all__ = ["BatchLearner", "StaticLearner"]
+
+#: HGB's ``early_stopping="auto"`` holds out a stratified validation split
+#: above this many samples (scikit-learn 1.9), which needs two labels per
+#: class. Smaller fits are unaffected and keep their exact behaviour.
+_EARLY_STOP_MIN = 10_000
 
 
 class BatchLearner:
@@ -80,7 +87,9 @@ class BatchLearner:
             self.encoder.fit(xs)
         y = np.asarray(ys, dtype=np.int64)
         self.prior = float(y.mean())
-        if np.unique(y).size < 2:  # noqa: PLR2004
+        counts = np.bincount(y, minlength=2)
+        too_few = y.size > _EARLY_STOP_MIN and counts.min() < 2  # noqa: PLR2004
+        if np.unique(y).size < 2 or too_few:  # noqa: PLR2004
             self.model = None
             return
         weights = (

@@ -65,6 +65,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--checkpoint", required=True)
     p.add_argument("--partitions", type=int, default=1)
     p.add_argument("--max-offsets", type=int, default=0)
+    p.add_argument("--driver-memory", default="4g")
     p.add_argument("--ready-file", default="")
     p.add_argument("--stats-file", default="")
     return p.parse_args(argv)
@@ -95,6 +96,12 @@ def _session(args: argparse.Namespace) -> Any:
         .config("spark.ui.enabled", "false")
         .config("spark.ui.showConsoleProgress", "false")
         .config("spark.sql.streaming.stopGracefullyOnShutdown", "true")
+        # With replay_speed=max a long trigger can pull a whole day into
+        # one micro-batch, and foreach_batch collects it with toPandas().
+        .config("spark.driver.memory", args.driver_memory)
+        # An OOM kills only a JVM thread and leaves the query hung; exit
+        # instead, so the runtime sees the scorer die (scorer.log).
+        .config("spark.driver.extraJavaOptions", "-XX:+ExitOnOutOfMemoryError")
     )
     if args.packages:
         builder = builder.config("spark.jars.packages", args.packages)

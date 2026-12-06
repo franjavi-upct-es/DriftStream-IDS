@@ -28,6 +28,7 @@ from driftstream.policies.on_detect import (
     OnDetectUnsupervised,
 )
 from driftstream.policies.periodic import PeriodicPolicy
+from driftstream.policies.refit import RefitEveryPolicy
 
 pytestmark = pytest.mark.unit
 
@@ -77,6 +78,19 @@ def test_periodic_retrains_on_schedule() -> None:
     assert acts[0].reason == "periodic"
     assert pol.on_tick(150.0, _ctx(count=10)) == []
     assert pol.on_tick(200.0, _ctx(count=0)) == []  # too few labels
+
+
+def test_refit_every_buffers_and_refits_on_the_whole_buffer() -> None:
+    # batch_oracle schedule: every label buffered, a refit every n labels.
+    pol = RefitEveryPolicy(3)
+    ctx = _ctx(online=False)
+    kinds = [[type(a) for a in pol.on_label(_lab(t), ctx)] for t in range(7)]
+    assert kinds == [[Buffer], [Buffer], [Buffer, Retrain]] * 2 + [[Buffer]]
+    act = RefitEveryPolicy(1).on_label(_lab(), ctx)[-1]
+    assert isinstance(act, Retrain)
+    assert act.since == -math.inf and act.reason == "refit"
+    with pytest.raises(ValueError, match="n_labels"):
+        RefitEveryPolicy(0)
 
 
 def test_on_detect_waits_for_m_min_labels_after_change_point() -> None:

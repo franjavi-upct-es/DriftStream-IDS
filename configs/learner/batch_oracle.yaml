@@ -1,0 +1,10 @@
+# configs/learner/batch_oracle.yaml
+# Batch learner with D = 0 and B = 1, refitted every m_min labels on its
+# latest buffer_size labels: within-class reference for `batch` runs
+# (sanity check 1, within-class regret). The pre-registered regret stays
+# against `oracle` (ARCHITECTURE.md §4.5).
+_target_: driftstream.learners.batch.BatchLearner
+buffer_size: 20000
+max_iter: 200
+class_weight: balanced
+reference: oracle

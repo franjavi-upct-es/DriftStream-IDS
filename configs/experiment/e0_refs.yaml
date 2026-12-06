@@ -2,6 +2,8 @@
 # configs/experiment/e0_refs.yaml
 # Oracle references for E0 (D = 0, B = 1, continuous ARF): recovery time
 # and regret pair every E0 run with the oracle of the same stream and seed.
+# batch_oracle (batch, D = 0, B = 1) is the within-class reference of the
+# `batch` runs (sanity check 1); the pre-registered regret uses the oracle.
 # Evaluation settings must match e0_theory.yaml (aligned samples).
 experiment: e0_refs
 defaults:
@@ -18,5 +20,6 @@ hydra:
         n_jobs: 16
     sweeper:
         params:
+            learner: oracle,batch_oracle
             dataset.target_delta_eps: 0.1,0.2,0.3
             seed: range(0,10)

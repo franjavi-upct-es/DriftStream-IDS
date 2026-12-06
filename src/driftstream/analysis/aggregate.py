@@ -19,9 +19,11 @@ from typing import Any
 import pandas as pd
 import yaml
 
+from driftstream.core.identity import run_hash
 from driftstream.theory.from_config import random_share
 
 __all__ = [
+    "ORACLE_LEARNER",
     "aggregate_stream",
     "load_config",
     "load_metrics",
@@ -32,6 +34,10 @@ __all__ = [
 ]
 
 DONE = "_DONE"
+#: Learner of the pre-registered oracle (ARCHITECTURE.md §4.5): regret,
+#: recovery and the Kyoto change points are measured against it. Other
+#: ``D = 0, B = 1`` references (``batch_oracle``) are within-class only.
+ORACLE_LEARNER = "arf"
 
 
 def run_dirs(root: Path, experiment: str) -> list[Path]:
@@ -160,9 +166,28 @@ def load_runs(root: Path, experiments: Iterable[str]) -> pd.DataFrame:
 
     Returns:
         Factors, scalars and first-onset detection of every run.
+
+    Raises:
+        ValueError: Two directories hold the same run (same experiment,
+            identity hash and seed), e.g. copies written under an older
+            hashing rule; counting both would inflate every sample size.
     """
-    rows = [_row(d) for e in experiments for d in run_dirs(Path(root), e)]
-    return pd.DataFrame(rows)
+    dirs = [d for e in experiments for d in run_dirs(Path(root), e)]
+    seen: dict[tuple[str, str, str], Path] = {}
+    dups: list[tuple[Path, Path]] = []
+    for d in dirs:
+        key = (d.parent.parent.name, run_hash(load_config(d)), d.name)
+        if key in seen:
+            dups.append((seen[key], d))
+        else:
+            seen[key] = d
+    if dups:
+        a, b = dups[0]
+        raise ValueError(
+            f"{len(dups)} duplicate run copies under {root} "
+            f"(e.g. {a} and {b}): keep one copy of each run"
+        )
+    return pd.DataFrame([_row(d) for d in dirs])
 
 
 STREAM_SUMMARIES = {

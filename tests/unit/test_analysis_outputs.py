@@ -8,9 +8,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from driftstream.analysis import figures, tables
-from driftstream.analysis.aggregate import stream_signature
+from driftstream.analysis.aggregate import load_runs, stream_signature
 from driftstream.analysis.outcomes import change_points
 from driftstream.deploy.parity import ACCEPT_MEAN_ABS_DF1
 from driftstream.evaluation.calibration import cell_key
@@ -85,3 +86,20 @@ def test_change_points_finds_degradation_only() -> None:
     err = np.r_[np.full(100, 0.05), np.full(100, 0.3), np.full(100, 0.05)]
     cps = change_points(t, err, min_gap=24 * 3600.0, min_jump=0.05)
     assert cps == [t[100]]
+
+
+def test_load_runs_rejects_duplicate_copies(tmp_path: Path) -> None:
+    # Two hash directories with the same run (configs differing only in
+    # the stream node) would double every sample size.
+    for name, stream in (
+        ("aaaa0000", {"trigger_seconds": 1}),
+        ("bbbb1111", {}),
+    ):
+        d = tmp_path / "e_x" / name / "seed=0"
+        d.mkdir(parents=True)
+        (d / "_DONE").write_text("")
+        (d / "config.yaml").write_text(
+            yaml.safe_dump({"experiment": "e_x", "x": 1, "stream": stream})
+        )
+    with pytest.raises(ValueError, match="duplicate run copies"):
+        load_runs(tmp_path, ["e_x"])

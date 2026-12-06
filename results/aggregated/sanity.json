@@ -1,0 +1,789 @@
+{
+  "tol_regret_1000": 1.0,
+  "max_share_worse": 0.05,
+  "families": {
+    "E0": {
+      "oracle_dominates": {
+        "n": 0,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": NaN,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 4320,
+          "n_better_than_oracle": 0,
+          "min_regret_1000": 7.127777777777778,
+          "runs": []
+        },
+        "ok": null
+      },
+      "static_is_worst": {
+        "n": 0,
+        "ok": null,
+        "note": "no static reference"
+      },
+      "budget": {
+        "n": 4350,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 4320,
+        "n_negative_tau_det": 0,
+        "n_negative_tau_rec": 0,
+        "runs": [],
+        "ok": true
+      },
+      "coverage": {
+        "configs": 432,
+        "modal_seeds": {
+          "e0_theory": 10
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E1": {
+      "oracle_dominates": {
+        "n": 480,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": 7.243553008595988,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 490,
+          "n_better_than_oracle": 0,
+          "min_regret_1000": 55.82234957020057,
+          "runs": []
+        },
+        "ok": true
+      },
+      "static_is_worst": {
+        "n": 960,
+        "n_worse_than_static": 88,
+        "share_worse_than_static": 0.09166666666666666,
+        "max_share_worse": 0.05,
+        "runs": [
+          {
+            "run_dir": "results/runs/e1_cic_grid/112e7ed9/seed=0",
+            "regret_1000": 356.72206303724926,
+            "learner": "arf",
+            "policy": "on_detect_unsup",
+            "detector": "unsupervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/1a72c827/seed=4",
+            "regret_1000": 350.66954022988506,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/1d2a2257/seed=0",
+            "regret_1000": 348.63323782234954,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/1d2a2257/seed=1",
+            "regret_1000": 352.9169054441261,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/287166f5/seed=3",
+            "regret_1000": 351.55300859598856,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/2b9b4df3/seed=0",
+            "regret_1000": 350.2320916905444,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/2b9b4df3/seed=1",
+            "regret_1000": 380.6991404011461,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/2e144a68/seed=3",
+            "regret_1000": 355.7650429799427,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/38469c34/seed=2",
+            "regret_1000": 349.1954022988506,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/3ccc8b4d/seed=1",
+            "regret_1000": 350.6704871060172,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/3ccc8b4d/seed=2",
+            "regret_1000": 349.37931034482756,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/3ccc8b4d/seed=3",
+            "regret_1000": 349.4813753581662,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/45f19452/seed=0",
+            "regret_1000": 369.9598853868195,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/48183dff/seed=0",
+            "regret_1000": 369.9598853868195,
+            "learner": "arf",
+            "policy": "continuous",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/4c078727/seed=0",
+            "regret_1000": 353.9684813753582,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/4c078727/seed=2",
+            "regret_1000": 350.1810344827586,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/4c078727/seed=3",
+            "regret_1000": 351.30659025787963,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/58fea387/seed=3",
+            "regret_1000": 351.5730659025788,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/5a10e77f/seed=0",
+            "regret_1000": 365.8223495702006,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e1_cic_grid/5a10e77f/seed=2",
+            "regret_1000": 374.8132183908046,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          }
+        ],
+        "ok": false
+      },
+      "budget": {
+        "n": 980,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 6790,
+        "n_negative_tau_det": 0,
+        "n_negative_tau_rec": 0,
+        "runs": [],
+        "ok": true
+      },
+      "coverage": {
+        "configs": 193,
+        "modal_seeds": {
+          "e1_cic_grid": 5,
+          "e1_headline": 5,
+          "e1_refs": 10
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E1_lognormal": {
+      "oracle_dominates": {
+        "n": 90,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": 67.5632183908046,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 100,
+          "n_better_than_oracle": 0,
+          "min_regret_1000": 190.810888252149,
+          "runs": []
+        },
+        "ok": true
+      },
+      "static_is_worst": {
+        "n": 180,
+        "n_worse_than_static": 1,
+        "share_worse_than_static": 0.005555555555555556,
+        "max_share_worse": 0.05,
+        "runs": [
+          {
+            "run_dir": "results/runs/e1_lognormal/d1e98bc3/seed=1",
+            "regret_1000": 386.0143266475645,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          }
+        ],
+        "ok": true
+      },
+      "budget": {
+        "n": 200,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 1330,
+        "n_negative_tau_det": 0,
+        "n_negative_tau_rec": 0,
+        "runs": [],
+        "ok": true
+      },
+      "coverage": {
+        "configs": 37,
+        "modal_seeds": {
+          "e1_lognormal": 5,
+          "e1_refs": 10
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E2": {
+      "oracle_dominates": {
+        "n": 360,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": 2.251012145748988,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 365,
+          "n_better_than_oracle": 10,
+          "min_regret_1000": -6.539811066126855,
+          "runs": [
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/225c4d9d/seed=0",
+              "regret_1000": -5.684210526315789,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/225c4d9d/seed=2",
+              "regret_1000": -6.539811066126855,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/23020559/seed=0",
+              "regret_1000": -5.653846153846154,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/4187bc31/seed=0",
+              "regret_1000": -5.652496626180837,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/6214c326/seed=0",
+              "regret_1000": -5.734143049932523,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/6214c326/seed=2",
+              "regret_1000": -3.045883940620783,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/92f0d7e8/seed=0",
+              "regret_1000": -5.732118758434548,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/92f0d7e8/seed=2",
+              "regret_1000": -3.0539811066126856,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/bc8c7562/seed=0",
+              "regret_1000": -5.566126855600539,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_kyoto_grid/d19d950d/seed=0",
+              "regret_1000": -5.426450742240216,
+              "learner": "batch"
+            }
+          ]
+        },
+        "ok": true
+      },
+      "static_is_worst": {
+        "n": 720,
+        "n_worse_than_static": 0,
+        "share_worse_than_static": 0.0,
+        "max_share_worse": 0.05,
+        "runs": [],
+        "ok": true
+      },
+      "budget": {
+        "n": 730,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 0,
+        "ok": null
+      },
+      "coverage": {
+        "configs": 145,
+        "modal_seeds": {
+          "e2_kyoto_grid": 5,
+          "e2_refs": 5
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E2_lognormal": {
+      "oracle_dominates": {
+        "n": 90,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": 4.051282051282051,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 95,
+          "n_better_than_oracle": 3,
+          "min_regret_1000": -4.765182186234818,
+          "runs": [
+            {
+              "run_dir": "results/runs/e2_lognormal/2ad0853a/seed=2",
+              "regret_1000": -1.0823211875843455,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_lognormal/4deb56f8/seed=1",
+              "regret_1000": -4.484480431848853,
+              "learner": "batch"
+            },
+            {
+              "run_dir": "results/runs/e2_lognormal/4deb56f8/seed=3",
+              "regret_1000": -4.765182186234818,
+              "learner": "batch"
+            }
+          ]
+        },
+        "ok": true
+      },
+      "static_is_worst": {
+        "n": 180,
+        "n_worse_than_static": 0,
+        "share_worse_than_static": 0.0,
+        "max_share_worse": 0.05,
+        "runs": [],
+        "ok": true
+      },
+      "budget": {
+        "n": 190,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 0,
+        "ok": null
+      },
+      "coverage": {
+        "configs": 37,
+        "modal_seeds": {
+          "e2_lognormal": 5,
+          "e2_refs": 5
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E3": {
+      "oracle_dominates": {
+        "n": 0,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": NaN,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 360,
+          "n_better_than_oracle": 0,
+          "min_regret_1000": 0.6828193832599119,
+          "runs": []
+        },
+        "ok": null
+      },
+      "static_is_worst": {
+        "n": 0,
+        "ok": null,
+        "note": "no static reference"
+      },
+      "budget": {
+        "n": 375,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 360,
+        "n_negative_tau_det": 0,
+        "n_negative_tau_rec": 0,
+        "runs": [],
+        "ok": true
+      },
+      "coverage": {
+        "configs": 72,
+        "modal_seeds": {
+          "e3_injected": 5
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E3_ablations": {
+      "oracle_dominates": {
+        "n": 0,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": NaN,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 10,
+          "n_better_than_oracle": 0,
+          "min_regret_1000": 28.84978540772532,
+          "runs": []
+        },
+        "ok": null
+      },
+      "static_is_worst": {
+        "n": 0,
+        "ok": null,
+        "note": "no static reference"
+      },
+      "budget": {
+        "n": 35,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 20,
+        "n_negative_tau_det": 0,
+        "n_negative_tau_rec": 0,
+        "runs": [],
+        "ok": true
+      },
+      "coverage": {
+        "configs": 4,
+        "modal_seeds": {
+          "e3_ablations": 5
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E4_policies": {
+      "oracle_dominates": {
+        "n": 70,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": 239.7155172413793,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 70,
+          "n_better_than_oracle": 0,
+          "min_regret_1000": 235.57183908045977,
+          "runs": []
+        },
+        "ok": true
+      },
+      "static_is_worst": {
+        "n": 130,
+        "n_worse_than_static": 28,
+        "share_worse_than_static": 0.2153846153846154,
+        "max_share_worse": 0.05,
+        "runs": [
+          {
+            "run_dir": "results/runs/e4_policies/0478b239/seed=0",
+            "regret_1000": 348.63323782234954,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/0478b239/seed=1",
+            "regret_1000": 352.9169054441261,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/0478b239/seed=7",
+            "regret_1000": 351.0,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/0478b239/seed=8",
+            "regret_1000": 349.8074712643678,
+            "learner": "batch",
+            "policy": "periodic",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/074b8d39/seed=7",
+            "regret_1000": 351.0429799426934,
+            "learner": "arf",
+            "policy": "on_detect_unsup+gate",
+            "detector": "unsupervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/0c33b9bb/seed=3",
+            "regret_1000": 353.53581661891116,
+            "learner": "batch",
+            "policy": "periodic+gate",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/0c33b9bb/seed=5",
+            "regret_1000": 348.41260744985675,
+            "learner": "batch",
+            "policy": "periodic+gate",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/0c33b9bb/seed=6",
+            "regret_1000": 350.2931034482759,
+            "learner": "batch",
+            "policy": "periodic+gate",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/10916f41/seed=4",
+            "regret_1000": 349.83620689655174,
+            "learner": "batch",
+            "policy": "on_detect_sup+gate",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/5ca78ef1/seed=7",
+            "regret_1000": 351.0429799426934,
+            "learner": "arf",
+            "policy": "continuous",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/5efcc9b2/seed=2",
+            "regret_1000": 350.95402298850576,
+            "learner": "arf",
+            "policy": "periodic+gate",
+            "detector": "none"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/88dbbf57/seed=1",
+            "regret_1000": 350.69054441260744,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/88dbbf57/seed=2",
+            "regret_1000": 349.36494252873564,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/88dbbf57/seed=3",
+            "regret_1000": 349.4613180515759,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/88dbbf57/seed=4",
+            "regret_1000": 352.5431034482759,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/88dbbf57/seed=8",
+            "regret_1000": 350.4310344827586,
+            "learner": "batch",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/89d320ec/seed=0",
+            "regret_1000": 353.5644699140401,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/89d320ec/seed=1",
+            "regret_1000": 366.3295128939828,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/89d320ec/seed=2",
+            "regret_1000": 350.1925287356322,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          },
+          {
+            "run_dir": "results/runs/e4_policies/89d320ec/seed=5",
+            "regret_1000": 356.5644699140401,
+            "learner": "arf",
+            "policy": "on_detect_sup",
+            "detector": "supervised"
+          }
+        ],
+        "ok": false
+      },
+      "budget": {
+        "n": 150,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 980,
+        "n_negative_tau_det": 0,
+        "n_negative_tau_rec": 0,
+        "runs": [],
+        "ok": true
+      },
+      "coverage": {
+        "configs": 14,
+        "modal_seeds": {
+          "e1_refs": 10,
+          "e4_policies": 10
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    },
+    "E4_burst": {
+      "oracle_dominates": {
+        "n": 0,
+        "n_better_than_oracle": 0,
+        "min_regret_1000": NaN,
+        "runs": [],
+        "oracle_learners": [
+          "arf"
+        ],
+        "other_learners": {
+          "n": 370,
+          "n_better_than_oracle": 0,
+          "min_regret_1000": 244.10632183908046,
+          "runs": []
+        },
+        "ok": null
+      },
+      "static_is_worst": {
+        "n": 360,
+        "n_worse_than_static": 0,
+        "share_worse_than_static": 0.0,
+        "max_share_worse": 0.05,
+        "runs": [],
+        "ok": true
+      },
+      "budget": {
+        "n": 380,
+        "n_over_budget": 0,
+        "n_released_gt_spent": 0,
+        "runs": [],
+        "ok": true
+      },
+      "durations": {
+        "n": 2590,
+        "n_negative_tau_det": 0,
+        "n_negative_tau_rec": 0,
+        "runs": [],
+        "ok": true
+      },
+      "coverage": {
+        "configs": 37,
+        "modal_seeds": {
+          "e1_refs": 10,
+          "e4_burst": 10,
+          "e4_burst_baseline": 10
+        },
+        "short_configs": [],
+        "ok": true
+      }
+    }
+  },
+  "all_ok": false
+}

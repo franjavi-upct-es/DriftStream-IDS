@@ -35,7 +35,9 @@ SKIP_DIRS = {
 }
 SKIP_TOP_LEVEL = {"data/raw", "data/interim", "data/processed", "results"}
 # Generated lock file and formats without a comment syntax.
-SKIP_FILES = {"uv.lock", ".coverage"}
+# ca_bundle.empty must stay empty: it is the default build secret for the
+# Spark image (Dockerfile.spark installs it only when non-empty).
+SKIP_FILES = {"uv.lock", ".coverage", "ca_bundle.empty"}
 SKIP_SUFFIXES = {".json", ".parquet", ".png", ".pdf", ".docx", ".csv"}
 
 
@@ -68,4 +70,9 @@ def test_first_line_names_relative_path(path: Path) -> None:
     if first.startswith("# @package "):
         first = lines[1].strip()
     accepted = {f"# {rel}", f"<!-- {rel} -->"}
+    # Languages whose comment marker is not `#` (decision log, 2026-12-04).
+    if path.suffix in {".tex", ".bib", ".sty", ".cls"}:
+        accepted.add(f"% {rel}")
+    if path.suffix == ".lua":
+        accepted.add(f"-- {rel}")
     assert first in accepted, f"{rel}: first line is {first!r}"

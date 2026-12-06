@@ -1,6 +1,7 @@
 # @package _global_
 # configs/experiment/e3_refs.yaml
-# Oracle references for E3 (one per prevalence and seed; same injection).
+# Oracle references for E3 (one per prevalence and seed; same injection):
+# oracle (arf) and batch_oracle (within-class reference of `batch` runs).
 experiment: e3_refs
 defaults:
     - override /dataset: cicids2017
@@ -17,5 +18,6 @@ hydra:
         n_jobs: 16
     sweeper:
         params:
+            learner: oracle,batch_oracle
             injection.prevalence: 0.01,0.05,0.2
             seed: range(0,5)

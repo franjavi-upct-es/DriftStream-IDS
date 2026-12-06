@@ -14,6 +14,8 @@ scorer: spark # spark | python (no Spark, same scoring core)
 scorer_variant: foreach_batch # foreach_batch | map_in_pandas (ADR-008)
 spark_master: local[2]
 spark_packages: org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0
+spark_driver_memory: 4g # local[*] driver heap; 1g (Spark default) OOMs on E6
+max_offsets_per_trigger: 0 # cap per micro-batch (0: no cap, Spark default)
 registry: file # file | mlflow | memory
 mlflow_uri: http://127.0.0.1:5000
 max_records: 5000 # records per poll of the Python services

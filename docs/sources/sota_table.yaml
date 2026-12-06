@@ -1,25 +1,73 @@
 # docs/sources/sota_table.yaml
 # Source of Table 1 (state of the art), rendered by `driftstream analyze
-# tables` into results/tables/tab1_sota.{md,tex}. Filled during the
-# literature work (ROADMAP T7.2) from papers actually read: one entry per
-# work, every value checked against the paper, with its BibTeX key so
-# that the essay can cite it. Leave a field empty (~) rather than guess.
+# tables` into results/tables/tab1_sota.{md,tex}. Filled in T7.2 from the
+# papers themselves (2026-12-04); every cell's location in the paper is in
+# `refs` (not rendered) and in docs/sources/reading_list.md. Nothing here
+# comes from memory or from secondary summaries.
 #
-# Fields:
-#   work       short label shown in the table, e.g. "Andresini et al."
-#   bibkey     BibTeX key in essay/references.bib (not rendered)
-#   year       publication year
-#   dataset    datasets used (e.g. "CIC-IDS2017, UNSW-NB15")
-#   drift      how drift is handled (detector / retraining / ensemble)
-#   labels     label assumption (full, partial, active learning, none)
-#   delay      whether verification latency is modelled ("yes"/"no"/how)
-#   streaming  streaming system, if any (e.g. "Kafka + Spark", "none")
-entries: []
-#  - work: "Example et al."
-#    bibkey: example2024
-#    year: 2024
-#    dataset: "CIC-IDS2017"
-#    drift: "ADWIN + retrain"
-#    labels: "full, immediate"
-#    delay: "no"
-#    streaming: "none"
+# Rendered fields (one table column each):
+#   study     short label + venue/year, e.g. "INSOMNIA (AISec 2021)"
+#   approach  approach family
+#   data      datasets and temporal span of the evaluation
+#   labels    when a requested label becomes available in the evaluation
+#   budget    labelling budget
+#   delay     whether verification latency is modelled, and how
+#   result    headline result (metric and value)
+# Not rendered:
+#   bibkey    BibTeX key in essay/refs.bib
+#   refs      section/table of each fact in the paper
+entries:
+    - study: "INSOMNIA (AISec 2021)"
+      bibkey: andresini2021insomnia
+      approach: "Windowed fine-tuning; active learning + pseudo-labels"
+      data: "CICIDS2017 (refined), 5 days; 28 windows of 50k"
+      labels: "Human labels at start only; then pseudo-labels"
+      budget: "Top 20/50/70 % uncertain per window"
+      delay: "No; update latency only"
+      result: "F1 80.9 % (σ = 50 %)"
+      refs: "§3.2-3.3, §4.1-4.2, §4.3.1 (quote on labels), Table 1, §6"
+    - study: "OWAD (NDSS 2023)"
+      bibkey: han2023owad
+      approach: "Unsupervised shift test + explained, regularised retraining"
+      data: "Kyoto 2006+ 2011-15; BGL; LANL"
+      labels: "On request, from the validation set"
+      budget: "1-100 % (10 % for NID ≈ 5k flows/yr)"
+      delay: "No"
+      result: "LogAD F 0.82 vs 0.74 (no update)"
+      refs: "§IV-A-D, §V-A, §V-B1, Fig. 4, Table III, §VII"
+    - study: "Chen et al. (USENIX Sec 2023)"
+      bibkey: chen2023continuous
+      approach: "Monthly active learning, contrastive encoder (Android malware)"
+      data: "APIGraph 2012-18; AndroZoo 2019-21"
+      labels: "Ground truth at the next monthly update"
+      budget: "50-400 samples/month (50 ≈ 1 %)"
+      delay: "No"
+      result: "≈ 89 % F1 at 50/month; 0.76 after 6 months without updates"
+      refs: "Abstract, §1, §3, §4.1 (quote), §4.3.2, Table 3, §6"
+    - study: "Mateen (RAID 2024)"
+      bibkey: alotaibi2024mateen
+      approach: "KS shift test on AE errors + adaptive ensemble"
+      data: "IDS17, IDS18, Kitsune; 50k batches"
+      labels: "Immediate; delayed n = 1/5/10 batches in one test"
+      budget: "1 % of a shifted batch (0.5-10 %)"
+      delay: "Robustness test only"
+      result: "IDS17 F1 92.2 vs 88.1 (no update)"
+      refs: "§3.2-3.4, §4.1.1, §4.3.1, §4.3.2 (quotes), Table 2, §5"
+    - study: "Camarda et al. (ITASEC 2025)"
+      bibkey: camarda2025managing
+      approach: "Online RF; error-rate detector on actively labelled records"
+      data: "KDD Cup'99; batches of 10k"
+      labels: "In the same step (expert feedback)"
+      budget: "0.5 % of records per batch"
+      delay: "No"
+      result: "F1 99.1 % at 0.5 % labels"
+      refs: "§1 (quotes), §2, §3, Table 1, conclusions"
+    - study: "This work (DriftStream-IDS)"
+      bibkey: null
+      approach: "Analytic floor + simulator + Kafka-Spark replay"
+      data: "CIC-IDS2017 (CNS 2022), Kyoto 2006+ 2007-09; synthetic"
+      labels: "After delay D (constant or log-normal)"
+      budget: "Token bucket, B = 0.1-5 %"
+      delay: "Yes: D = 0-7 days, a factor"
+      result: "See §3 and Table 2"
+      refs: "ARCHITECTURE.md §3, §11; preregistration §2"

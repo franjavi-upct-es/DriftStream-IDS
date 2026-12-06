@@ -32,6 +32,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from driftstream.analysis.aggregate import ORACLE_LEARNER
 from driftstream.analysis.tables import DATASET_LABEL
 
 __all__ = ["FIGURES", "make_figures"]
@@ -336,7 +337,14 @@ def fig3_timeline(agg: Path, out: Path) -> list[Path]:
     candidates = [
         (
             "oracle (D = 0, B = 100 %)",
-            _pick(runs, {"oracle_reference": True, "seed": seed}),
+            _pick(
+                runs,
+                {
+                    "oracle_reference": True,
+                    "learner": ORACLE_LEARNER,
+                    "seed": seed,
+                },
+            ),
         ),
         ("ODS, D = 30 min, B = 1 %", _pick(runs, HEADLINE)),
         (

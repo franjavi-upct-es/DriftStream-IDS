@@ -43,6 +43,7 @@ import pandas as pd
 import yaml
 
 from driftstream.analysis.aggregate import (
+    ORACLE_LEARNER,
     load_config,
     load_metrics,
     load_runs,
@@ -343,9 +344,12 @@ def _whole_run(
         return math.nan, math.nan
     run = load_metrics(Path(str(row["run_dir"])))
     start = float(row["stream_start"])
-    reg = paired_regret(
-        run, oracle, t_start=start if math.isfinite(start) else None
-    )
+    try:
+        reg = paired_regret(
+            run, oracle, t_start=start if math.isfinite(start) else None
+        )
+    except ValueError as err:
+        raise ValueError(f"{row['run_dir']} vs its oracle: {err}") from err
     return reg.per_1000, reg.excess_errors
 
 
@@ -361,46 +365,64 @@ def onset_outcomes(
     Returns:
         ``(runs, onsets)``. ``runs`` has one row per run (references
         included, flagged by ``oracle_reference``/``learner``) with the
-        whole-stream ``regret_1000`` against the oracle; ``onsets`` has
-        one row per (non-reference run, onset) joined with the run's
-        factors.
+        whole-stream ``regret_1000`` against the pre-registered oracle
+        (``ORACLE_LEARNER``) and ``regret_1000_within`` against the
+        ``D = 0, B = 1`` reference of the run's own learner, if the family
+        has one; ``onsets`` has one row per (non-reference run, onset)
+        joined with the run's factors.
     """
     runs = load_runs(runs_root, family.runs)
     refs = load_runs(runs_root, family.refs) if family.refs else pd.DataFrame()
     if runs.empty:
         return runs, pd.DataFrame()
-    oracle_dirs: dict[str, Path] = {}
+    # (stream signature, learner) -> directory of its D = 0, B = 1 reference
+    within_dirs: dict[tuple[str, str], Path] = {}
     if not refs.empty:
         orc = refs[refs["oracle_reference"]]
-        oracle_dirs = {
-            str(r["stream_signature"]): Path(str(r["run_dir"]))
+        within_dirs = {
+            (str(r["stream_signature"]), str(r["learner"])): Path(
+                str(r["run_dir"])
+            )
             for r in orc.to_dict("records")
         }
-    cache: dict[str, pd.DataFrame] = {}
+    oracle_dirs = {
+        sig: d for (sig, lrn), d in within_dirs.items() if lrn == ORACLE_LEARNER
+    }
+    cache: dict[Path, pd.DataFrame] = {}
     cps: dict[str, list[dict[str, Any]]] = {}
 
-    def oracle_of(sig: str) -> pd.DataFrame | None:
-        if sig not in oracle_dirs:
+    def metrics_of(d: Path | None) -> pd.DataFrame | None:
+        if d is None:
             return None
-        if sig not in cache:
-            cache[sig] = load_metrics(oracle_dirs[sig])
-        return cache[sig]
+        if d not in cache:
+            cache[d] = load_metrics(d)
+        return cache[d]
+
+    def oracle_of(sig: str) -> pd.DataFrame | None:
+        return metrics_of(oracle_dirs.get(sig))
 
     floors = FloorTable(family.calibration)
     all_runs = pd.concat([runs, refs], ignore_index=True) if len(refs) else runs
     regrets: list[tuple[float, float]] = []
+    within: list[tuple[float, float]] = []
     delta_eps: list[float] = []
     rows: list[dict[str, Any]] = []
     for rec in all_runs.to_dict("records"):
         r = {str(k): v for k, v in rec.items()}
-        ref = oracle_of(str(r["stream_signature"]))
-        regrets.append(
-            (0.0, 0.0) if r["oracle_reference"] else _whole_run(r, ref)
+        sig = str(r["stream_signature"])
+        own = within_dirs.get((sig, str(r["learner"])))
+        ref = oracle_of(sig)
+        is_own_ref = own is not None and own == Path(str(r["run_dir"]))
+        # The ARF oracle has zero regret against itself; another reference
+        # (batch_oracle) keeps its regret against it: the model-class gap.
+        primary = r["oracle_reference"] and r["learner"] == ORACLE_LEARNER
+        regrets.append((0.0, 0.0) if primary else _whole_run(r, ref))
+        within.append(
+            (0.0, 0.0) if is_own_ref else _whole_run(r, metrics_of(own))
         )
         delta_eps.append(floors.delta_eps(load_config(Path(str(r["run_dir"])))))
         if r["oracle_reference"]:
             continue
-        sig = str(r["stream_signature"])
         if sig not in cps:
             cps[sig] = _estimated_onsets(ref, family)
         rows.extend(_one_run(r, ref, floors, cps[sig]))
@@ -408,9 +430,17 @@ def onset_outcomes(
         family=family.name,
         regret_1000=[g[0] for g in regrets],
         excess_errors_run=[g[1] for g in regrets],
+        regret_1000_within=[g[0] for g in within],
+        excess_errors_within=[g[1] for g in within],
         delta_eps_cal=delta_eps,
         has_oracle=[
             str(s) in oracle_dirs for s in all_runs["stream_signature"]
+        ],
+        has_oracle_within=[
+            (str(s), str(lrn)) in within_dirs
+            for s, lrn in zip(
+                all_runs["stream_signature"], all_runs["learner"], strict=True
+            )
         ],
     )
     per = pd.DataFrame(rows)

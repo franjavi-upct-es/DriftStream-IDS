@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from typer.testing import CliRunner
@@ -70,6 +71,20 @@ def _stream_summaries(root: Path) -> None:
     ).to_csv(perf / "perf_summary.csv", index=False)
 
 
+def _check_within_class(runs_parquet: Path) -> int:
+    """e0_refs sweeps oracle (arf) and batch_oracle: batch runs keep their
+    regret against the arf oracle and gain a within-class one."""
+    e1 = pd.read_parquet(runs_parquet)
+    refs = e1[e1["oracle_reference"]]
+    assert set(refs["learner"]) == {"arf", "batch"}
+    assert (refs.loc[refs["learner"] == "arf", "regret_1000"] == 0).all()
+    main = e1[~e1["oracle_reference"] & (e1["learner"] == "batch")]
+    assert main["has_oracle"].all() and main["has_oracle_within"].all()
+    assert np.isfinite(main["regret_1000_within"]).all()
+    assert not np.allclose(main["regret_1000_within"], main["regret_1000"])
+    return len(main)
+
+
 def test_analysis_pipeline(tmp_path: Path) -> None:
     runs, cal = tmp_path / "runs", tmp_path / "cal.json"
     agg, stream = tmp_path / "agg", tmp_path / "stream"
@@ -85,7 +100,13 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
             str(cal),
         ]
     )
-    _ok(["run", "experiment=e0_refs", *SMALL, "seed=0,1", out, "-j", "2"])
+    _ok(
+        ["run", "experiment=e0_refs", *SMALL, "learner=oracle", "seed=0,1", out]
+    )
+    # batch_oracle refits every m_min labels: few boosting rounds keep the
+    # test fast (the learner node is not part of the stream signature).
+    bo = ["learner=batch_oracle", "learner.max_iter=20", "seed=0,1"]
+    _ok(["run", "experiment=e0_refs", *SMALL, *bo, out, "-j", "2"])
     _ok(
         [
             "run",
@@ -176,6 +197,7 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
         not onsets.loc[~onsets["label_dependent"], "learner"].ne("static").any()
     )
     assert (agg / "stream" / "e5_parity.parquet").is_file()
+    n_batch = _check_within_class(agg / "E1" / "runs.parquet")
 
     _ok(["analyze", "hypotheses", *a], config=False)
     rep = json.loads((agg / "hypotheses.json").read_text())
@@ -190,6 +212,9 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
     san = json.loads((agg / "sanity.json").read_text())
     assert san["families"]["E1"]["budget"]["ok"]
     assert san["families"]["E1"]["durations"]["ok"]
+    orc = san["families"]["E1"]["oracle_dominates"]
+    assert orc["oracle_learners"] == ["arf", "batch"]
+    assert orc["n"] == n_batch  # every batch run gated within class
 
     figs = _ok(
         ["analyze", "figures", *a, "--out-dir", str(tmp_path / "fig")],

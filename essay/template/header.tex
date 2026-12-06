@@ -1,0 +1,12 @@
+% essay/template/header.tex
+% LaTeX preamble additions for the PDF build (pandoc --include-in-header).
+% Body text stays at the size set in pdf.yaml (11 pt); only tables use a
+% smaller size, so that Table 1's seven columns fit the A4 text width.
+\usepackage{xcolor}
+\definecolor{pendingred}{HTML}{C0392B}
+\usepackage{etoolbox}
+\AtBeginEnvironment{longtable}{\footnotesize\setlength{\tabcolsep}{3pt}}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
