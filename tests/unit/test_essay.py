@@ -107,7 +107,7 @@ def test_repository_essay_is_consistent() -> None:
     used = set(re.findall(r"@([a-z]+\d{4}[a-z0-9]*|nis2|cra|aiact)\b", text))
     assert used, "no citations found"
     assert used <= defined, f"undefined keys: {sorted(used - defined)}"
-    assert len(defined) == 15
+    assert len(defined) == 23
 
 
 @pytest.mark.slow
