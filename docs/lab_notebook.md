@@ -18,6 +18,33 @@ Entry format:
 
 ---
 
+## 2026-12-23 — Essay audit after E7 and E8
+
+- **Context:** `essay/essay.md` at 135a3f5 checked against the aggregated
+  tables; new numbers in `results/aggregated/essay_numbers.json`
+  (`python -m driftstream.analysis.essay_assets`).
+- **Observation 1 (stale text):** the essay said attack duration was untested
+  and that no replayed slice held a promotion. E7, E8 and `e5_parity_cic_drift`
+  contradict both. The drift slice fails the 0.01 parity tolerance (mean |ΔF1|
+  0.021 at 1 s, 0.093 at 5 s, Kafka, one seed).
+- **Observation 2 (H6):** all 360 runs behind criterion 2 have `D ≥ A`, so its
+  result holds by construction. The 440 others reach a median 98 % of the bound.
+- **Observation 3 (H3):** 5,828 of 12,660 cases never recovered and pass by
+  default; 12.4 % of the 6,832 recoveries beat the floor. The "37.5 % before any
+  label" share mixed in log-normal runs, whose labels can arrive before the mean
+  delay. With constant delays it is 159 of 578; 183 more occur at `D = 0`.
+- **Observation 4 (H1):** "ARF absorbs the jump" is not supported: ADWIN fires
+  on 35 % of onsets with `arf` and 41 % with `batch`, but on 10 % at `B` = 0.1 %
+  and 56 % at 5 %.
+- **Observation 5 (E3):** the onset is at 06:29 UTC, before the day's benign
+  traffic; no run recovers in under 6.4 h at any delay, so E3 cannot show an
+  effect of `D ≤ 2 h`.
+- **Observation 6 (freeze):** the tag `prereg-v2` points at 66f96ec, which does
+  not contain `docs/preregistration_v2.md`. The frozen files were committed in
+  135a3f5, after the E7/E8 runs, whose manifests say `git_dirty: true`.
+- **Action:** essay rewritten; it no longer calls H6/H7 pre-registered. Tag and
+  Deviations entry left for the author to decide.
+
 ## 2026-12-06 — T6.5: the sanity review, and what the oracle bounds
 
 - **Context:** T6.5; `analyze sanity` → `results/aggregated/sanity.json` over

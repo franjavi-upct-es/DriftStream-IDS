@@ -27,6 +27,6 @@ texlive-latex-extra texlive-fonts-recommended fonts-texgyre poppler-utils`
 | Number from a run | followed by `<!-- src: <file>#<key> -->` |
 | Citation | `[@bibkey]`, keys in `refs.bib` and `docs/sources/reading_list.md` |
 
-Files: `refs.bib` (15 sources), `csl/ieee.csl` (unmodified CSL style),
+Files: `refs.bib` (23 sources), `csl/ieee.csl` (unmodified CSL style),
 `filters/pending.lua`, `template/header.tex` and `template/pdf.yaml`
 (A4, 11 pt TeX Gyre Termes, 2.5 cm margins). `build/` is ignored by git.

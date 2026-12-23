@@ -3,21 +3,22 @@
 <!-- prettier-ignore-start -->
 
 ---
+
 title: "Late Labels, Slow Recovery: Verification Latency as the Hidden Floor of Drift Adaptation in Streaming Network Intrusion Detection"
 author: "Francisco Javier Mercader Martínez"
 abstract: |
   Drift-adaptation methods for machine-learning network intrusion
   detection are evaluated as if analysts labelled traffic as soon as a
   model asks. Security operations centres verify late (delay $D$) and
-  little (budget $B$). This essay argues that the delay, not the
-  detector, bounds recovery: any label-dependent adaptation needs at
-  least $D + (m_a - C)^+/(B\lambda)$ to recover. On controlled drift the
-  bound held in all 4,320 runs and supervised detection slowed by 0.94 s
-  per second of delay. On CIC-IDS2017 a five-minute delay cancelled a
-  fifty-fold budget increase, and from 30 minutes on, when labels
-  arrive after the attacks have ended, adaptation came close to no
-  adaptation at all. New EU reporting deadlines make verification time a
-  security metric.
+  little (budget $B$). This essay derives when label-driven recovery can
+  start, $D + (m_a - C)^+/(B\lambda)$ after a drift, and how much of an
+  attack is then left to save. In 800 runs with injected attacks no gain
+  exceeded that share; where labels could arrive in time, the median run
+  reached 98 % of it. On CIC-IDS2017, where five of seven attacks last
+  under 22 minutes, most of the benefit of online adaptation was gone
+  once labels came 20 minutes late. Verifying a tenth of the labels fast
+  won back 30 % of the loss, less than predicted. A label is worth
+  something while the attack it describes is still running.
 lang: en-GB
 link-citations: true
 ---
@@ -34,30 +35,33 @@ These methods are tested on streams in which the ground truth of a queried flow
 is available as soon as it is requested. In a security operations centre (SOC)
 it is not. A label is the outcome of an analyst validating an alert, a manual
 task that practitioners describe as tedious and dominated by false positives
-[@alahmadi2022falsepositives]; in Apruzzese's case study analysts triage alarms
-daily, not per flow [@apruzzese2026sok]. Labels therefore arrive late, after a
-verification delay $D$, and for a small fraction $B$ of the traffic.
+[@alahmadi2022falsepositives]. In one measured SOC, tools raised 24,000 to
+134,000 alerts a day, about 0.01 % of them tied to true attacks, and post-attack
+investigations took 53 days on average [@yang2024true]. Labels therefore arrive
+late, after a verification delay $D$, and for a small fraction $B$ of the
+traffic.
 
-The question is timely because detection time is becoming a legal deadline. NIS2
-requires an early warning within 24 hours and a notification within 72 hours of
-becoming aware of a significant incident [@nis2]; the Cyber Resilience Act's
-reporting duties have applied since 11 September 2026 [@cra]; and stand-alone
-high-risk AI systems, which can include safety components of critical digital
-infrastructure, must meet the AI Act's accuracy and robustness requirements from
-2 December 2027 [@aiact].
+Detection time is also becoming a legal matter. NIS2 requires an early warning
+within 24 hours and a notification within 72 hours of becoming aware of a
+significant incident [@nis2]; the Cyber Resilience Act's reporting duties have
+applied since 11 September 2026 [@cra]; and stand-alone high-risk AI systems,
+which can include safety components of critical digital infrastructure, must
+meet the AI Act's accuracy and robustness requirements from 2 December 2027
+[@aiact].
 
 **Research question.** _How much post-drift detection performance can a
 streaming flow-based NIDS recover when labels arrive with realistic delays and
 under a fixed analyst budget, compared with the immediate-label assumption of
 most drift-adaptation studies?_
 
-**Approach.** Sources were filtered to peer-reviewed work from 2021–2026 on
-drift in security ML, plus the EU legal texts, and synthesised by idea. The
-claim is then derived analytically and tested, with decision rules fixed before
-the analysis, on synthetic streams, CIC-IDS2017 (corrected release)
-[@sharafaldin2018cicids; @liu2022error] and Kyoto 2006+ [@song2011kyoto],
-replayed through a Kafka–Spark pipeline. Code, data cards and every run are
-public at <https://github.com/franjavi-upct-es/DriftStream-IDS>.
+**Approach.** The literature is mostly peer-reviewed work from 2021–2026 on
+drift and label delay, with older dataset and foundational papers and the EU
+legal texts, synthesised by idea. The claim is derived analytically and then
+tested in simulation on synthetic streams, CIC-IDS2017 (corrected release)
+[@sharafaldin2018cicids; @liu2022error] and Kyoto 2006+ [@song2011kyoto], with
+written decision rules. Short slices are replayed through a Kafka–Spark pipeline
+to check the simulator. Code, data cards and aggregated results are public at
+<https://github.com/franjavi-upct-es/DriftStream-IDS>.
 
 # State of the Art
 
@@ -68,13 +72,13 @@ detector compares predictions with the labels of an actively selected 0.5 % of
 each batch. They state that detection and adaptation "assume that ground truth
 labels become available after a certain interval", yet in their loop the
 expert's answer is consumed in the same step, and they list an unsupervised
-trigger as future work. INSOMNIA [@andresini2021insomnia] avoids repeated human
-labelling altogether: after a labelled warm-up it pseudo-labels the most
+trigger as future work. Here labels drive _both_ detection and adaptation, so
+one delay holds back the two at once. INSOMNIA [@andresini2021insomnia] avoids
+repeated human labelling: after a labelled warm-up it pseudo-labels the most
 uncertain traces with a nearest-centroid oracle and fine-tunes per window. Its
-runtime analysis explicitly assumes that human labels "are available as soon as
-the model needs them", and when it pseudo-labels too much (70 % of a window) its
-own errors poison the model. In this family, labels drive _both_ detection and
-adaptation, so any delay is paid twice.
+runtime analysis assumes that human labels "are available as soon as the model
+needs them", and when it pseudo-labels too much (70 % of a window) its own
+errors poison the model.
 
 **Unsupervised shift detection with few labels.** A second family detects drift
 without labels and asks for them only to adapt. OWAD [@han2023owad] tests
@@ -82,89 +86,98 @@ calibrated anomaly scores with a permutation test and retrains on a small,
 explained subset; on Kyoto 2006+ it labels about 10 % of a validation set,
 roughly 5,000 flows, once a year, and leaves the timing of detection and data
 collection to future work. Mateen [@alotaibi2024mateen] applies a
-Kolmogorov–Smirnov test to autoencoder errors and labels 1 % of a shifted batch;
-its authors note that manual labelling brings "two key challenges: latency and
-error risk". Both decouple _detection_ from labels, which is exactly the
-property this essay finds decisive.
+Kolmogorov–Smirnov (KS) test to autoencoder errors and labels 1 % of a shifted
+batch; its authors note that manual labelling brings "two key challenges:
+latency and error risk". Both free _detection_ from labels. Neither frees
+adaptation.
 
-**Continual and active learning under budgets.** The closest neighbouring
-evidence comes from malware detection. Chen et al. [@chen2023continuous] report
-an F1 drop from 0.99 to 0.76 within six months without updates, and recover to
-about 89 % with 50 analyst labels per month. The labels are simulated from
-ground truth available at the next monthly update, and the authors flag that
-continuous learning opens a poisoning channel through the labels themselves.
+**Continual and active learning under budgets.** In malware detection, Chen et
+al. [@chen2023continuous] report an F1 drop from 0.99 to 0.76 within six months
+without updates, and recover to about 89 % with 50 analyst labels per month. The
+labels are simulated from ground truth available at the next monthly update, and
+the authors flag that continuous learning opens a poisoning channel through the
+labels themselves.
 
-**Evaluation validity.** Every result above rests on benchmark streams whose
-quality is itself contested. A study of 30 top-venue security papers found
-pitfalls such as sampling bias, data snooping and lab-only evaluation to be
-widespread [@arp2022dos], and the two most used flow datasets, CIC-IDS2017 and
-its 2018 successor, contain errors in attack orchestration, feature generation
-and labelling that challenge published findings [@liu2022error]. INSOMNIA and
-Mateen respond by using corrected or time-ordered splits; none of the five
-studies, however, treats the timing of ground truth as part of validity.
+**Label delay outside NIDS.** That late labels hurt is well established
+elsewhere, and this essay claims no novelty for it. Grzenda et al.
+[@grzenda2020delayed] note that a large share of stream-classification studies
+rely on labels arriving right after prediction. In continual learning on images,
+performance falls as the delay grows, and extra computation does not repair it
+[@csaba2024label]. Active-learning strategies lose accuracy under verification
+latency because they judge a label by data that is stale when it arrives
+[@pham2022stream]; spending more of a fixed budget just after a detected drift
+helps [@castellani2022stream]. Theory for delayed feedback bounds cumulative
+regret, with a matching worst-case lower bound in non-stationary settings
+[@wan2024nonstationary], but models neither a labelling budget nor recovery
+time. Security has two close precedents. In card fraud, Dal Pozzolo et al.
+[@dalpozzolo2018credit] train one classifier on investigators' quick feedback
+and another on complete labels that come a week or more later and may already be
+obsolete. In malware pipelines, limited analysis queues delay labels enough to
+raise the attacker's opportunity by up to 75 % [@botacin2025realistic].
 
-**Newest direction.** Two recent works move evaluation toward deployment. Mateen
-is the only NIDS adaptation study in Table 1 that delays labels at all, by one
-to ten batches, as a robustness check. Apruzzese's 2026 systematisation goes
-further: a NIDS testbed must reflect the real characteristics of the envisioned
-deployment, and TPR and FPR alone can misstate practical utility
-[@apruzzese2026sok]. It does not, however, model when ground truth reaches the
+**Evaluation validity.** A study of 30 top-venue security papers found pitfalls
+such as sampling bias, data snooping and lab-only evaluation to be widespread
+[@arp2022dos], and the two most used flow datasets, CIC-IDS2017 and its 2018
+successor, contain errors in attack orchestration, feature generation and
+labelling that challenge published findings [@liu2022error]. Apruzzese's 2026
+systematisation asks that a NIDS testbed reflect the real characteristics of the
+envisioned deployment, and warns that TPR and FPR alone can misstate practical
+utility [@apruzzese2026sok]. It does not model when ground truth reaches the
 model.
 
 <!-- include: results/tables/tab1_sota.md -->
 
-Read by idea rather than by author, Table 1 shows one pattern. Budgets are
-modelled carefully, from 0.5 % to 70 % of traffic, but _time to label_ is not:
-four of the five studies make a requested label available immediately or at the
-next update, and the fifth treats delay as a stress test, not as a factor. The
-stream-learning literature has named this gap for years: a large share of
-classification studies rely on labels arriving immediately after prediction, and
-evaluation must change when they do not [@grzenda2020delayed]. Security adds two
-aggravating factors: analyst time is the scarcest input of a SOC, and every
-label spent on adaptation is an alert not triaged. What the field lacks is not
-another adaptation method but a statement of what late labels make impossible.
+Read by idea rather than by author, Table 1 shows one pattern. Every study
+states how many labels it uses. _Time to label_ gets less care: three of the
+five make a requested label available immediately or at the next update,
+INSOMNIA replaces it with a pseudo-label, and Mateen alone delays labels, by one
+to ten batches, as a robustness check. None varies delay and budget together,
+and none asks how long the attack lasts. That last question decides the answer.
 
 # The Bottleneck
 
-**Weak spot 1: an evaluation assumption hides a hard limit.** If labels are free
-and instantaneous, recovery speed looks like a property of the detector or the
-learner. It is not. After an abrupt drift at $t_0$, no post-drift label exists
-before $t_0 + D$, and a token-bucket budget allows at most $B\lambda s + C$
-queries in any $s$ seconds ($\lambda$ flows/s, $C$ saved tokens). A model that
-needs $m_a$ post-drift labels to regain oracle-level error therefore cannot
-recover sooner than
+**Weak spot 1: an evaluation assumption hides a limit.** If labels are free and
+instantaneous, recovery speed looks like a property of the learner. After an
+abrupt drift at $t_0$, however, no post-drift label exists before $t_0 + D$, and
+a token-bucket budget allows at most $B\lambda s + C$ queries in any $s$ seconds
+($\lambda$ flows/s, $C$ saved tokens). A model that needs $m_a$ post-drift
+labels to regain oracle-level error therefore cannot recover sooner than
 
-$$\tau_{rec} \;\ge\; D + \frac{(m_a - C)^+}{B\lambda}.$$
+$$\tau_{rec} \;\ge\; F = D + \frac{(m_a - C)^+}{B\lambda}.$$
 
-<!-- prettier-ignore -->
-Better detectors shorten detection, larger budgets shrink the second
-term, and a budget burst can spend only the $C$ labels saved before the
-drift, gaining at most $C/(B\lambda)$ seconds. None of them touches $D$.
-Detection itself splits the same way: a supervised detector needs $n^*$
-post-drift labels from its random share $\rho B$, so its delay is about
-$D + n^*/(\rho B\lambda)$, while a label-free test on model scores is
-independent of $D$ and $B$ but blind to drift that leaves the scores
-unchanged. The cost follows directly: while the model waits, it errs at
-the post-drift rate, so each abrupt drift that outlasts the delay costs
-about $\lambda\,\Delta\varepsilon\,D$ more errors than under immediate
-labels, where $\Delta\varepsilon$ is the error jump the drift causes. At
-10 flows/s, a 5-point jump and a one-hour delay, that is about 1,800
-missed or false decisions per drift that no tuning can recover.
+This is label-arrival accounting, not a deep theorem, and it binds only a model
+that really needs those $m_a$ labels. One that already knows a similar attack
+needs fewer. Within that scope, better detectors do not touch $F$, larger
+budgets shrink only its second term, and a budget burst can spend only the $C$
+labels saved before the drift. A label-free detector raises its alarm without
+waiting for $D$, but retraining still waits. Only faster verification, or
+adaptation that needs no labels, moves the first term.
+
+An attack also ends. If it lasts $A$ seconds, a model that is no better than the
+unadapted one until $F$ and matches the oracle afterwards recovers at most
+
+$$g_{max} = \frac{(A - F)^+}{A}$$
+
+of the gap between the two during the attack, when attack traffic is spread
+evenly. Call $A - F$ the useful window of a verified label. When verification
+takes longer than the attack, the window is empty and no budget can open it. The
+literature searched for this essay contains neither bound, though that search
+did not cover all work on delayed feedback.
 
 <!-- prettier-ignore-start -->
 
-**Weak spot 2: the floor is measurable on controlled drift.** On
-controlled Gaussian drift (4,320 runs) the supervised detector's delay
-grew by 0.94 s per second of verification delay (95 % CI 0.83–1.04), as
-the model predicts, with a median prediction error of 12 %.
+**Weak spot 2: the floor holds on controlled drift.** On synthetic
+Gaussian drift (4,320 runs) the supervised detector's delay grew by
+0.94 s per second of verification delay (95 % CI 0.83–1.04), with a
+median prediction error of 12 %.
 <!-- src: results/aggregated/e0_report.json#H1 (calibration v2) -->
-The label-free KS detector's delay was identical across all delays and
-budgets, and it never fired on a pure concept change that it cannot see.
-<!-- src: e0_report.json#H2 --> Every label-dependent recovery stayed at
-or above the floor, and the predicted recovery time was within a median
-3.3 % of the observed one (Figure 1).
-<!-- src: e0_report.json#H3; 29 % of runs censored, counted as passing -->
-Regret grew linearly with $D$ ($R^2 = 0.95$).
+Of these runs, 3,072 recovered, all at or above the floor, and the
+predicted recovery time was within a median 3.3 % of the observed one
+(Figure 1). The other 1,248 had not recovered when the stream ended, so
+they cannot test the bound.
+<!-- src: e0_report.json#H3; essay_numbers.json#H3_counts.E0 -->
+Regret, the excess errors over an oracle with immediate and complete
+labels, grew linearly with $D$ ($R^2 = 0.95$).
 <!-- src: e0_report.json#H4a -->
 
 <!-- prettier-ignore-end -->
@@ -175,192 +188,218 @@ width=100%}
 
 <!-- prettier-ignore-start -->
 
-**Weak spot 3: on real traffic, late labels arrive after the attack.**
-On CIC-IDS2017 the delay acts less like a slope than a cliff (Table 2,
-Figure 2). Batch retraining at $B \le 1$ % barely adapts (median regret
-348 per 1,000 flows, as the static model), so the online ARF learner
-shows the effect best. With immediate labels and a 0.1 % budget its
-median regret was 128; with a five-minute delay and a 5 % budget, 137:
-the delay cancelled a fifty-fold budget increase.
-<!-- src: results/aggregated/E1/runs.parquet (learner arf, e1_cic_grid + e1_headline; median regret_1000 by D and B; batch medians likewise) -->
-From 30 minutes on, regret stayed at 250–345 whatever the budget,
-against 348 without adaptation.
-<!-- src: E1/runs.parquet (arf, D >= 1800 s; static = e1_refs median) -->
-The eligible attacks last 9–37 minutes,
-<!-- src: data/processed/cicids2017/flows.parquet, p5–p95 of event_time per eligible family -->
-so at these delays most of their labels arrive after they have ended
-(Figure 3). The other streams bracket this result. Under E3's injected
-attack, which persists for 1.6 days, regret was 43–44 per 1,000 flows
-at every delay up to two hours;
-<!-- src: hypotheses.json#H4.E3a.regret_by_delay; E3/runs.parquet (stream_end − t0) -->
-on Kyoto 2006+ one day of delay cost little, and seven days raised
-ARF's median regret from 5.5 to 58 at $B = 5$ %.
-<!-- src: E2/runs.parquet (arf, B = 0.05; median regret_1000 by D) -->
-The floor says when labels can help; the duration of the drift says
-whether that help still matters. This reading is exploratory: no
-experiment here varied attack duration.
+**Weak spot 3: a late label is worth what is left of the attack.** A
+separate experiment (E7) tested the useful window directly. It injected
+an attack the model had never seen (DoS Hulk or Portscan) into real
+benign CIC-IDS2017 traffic and varied how long it lasted, from 10
+minutes to 8 hours, against $D$ from zero to 8 hours. The learner was an
+online adaptive random forest (ARF). None of the 800 runs gained more
+than the bound allows, within the 0.05 tolerance set beforehand.
+<!-- src: results/aggregated/hypotheses_v2.json#H6 -->
+That count flatters the test. In 360 runs the delay was at least as long
+as the attack, so no post-drift label could arrive during it and a gain
+of zero was guaranteed. The informative part is the other 440. There the
+median run reached 98 % of its bound and three quarters reached at least
+95 %; short attacks with small budgets fell furthest short (Figure 2). The bound is
+therefore close to a forecast, at least for two attacks this easy to
+learn: calibration put $m_a$ at about 100 labels for both.
+<!-- src: results/aggregated/essay_numbers.json#E7; results/calibration/e7_duration.json -->
 
 <!-- prettier-ignore-end -->
 
-<!-- include: results/tables/tab2_regret_DxB.md -->
-
-![Regret per 1,000 flows by delay and budget, mean over learners,
-policies and seeds: (a) CIC-IDS2017 (E1), (b) Kyoto 2006+
-(E2).](results/figures/fig2_regret_heatmap.pdf){#fig:regret width=100%}
-
-![Windowed macro-F1 on CIC-IDS2017 for the oracle, supervised batch
-retraining on labels 30 min late ($B$ = 1 %) and the static model;
-vertical lines mark attack onsets.](results/figures/fig3_cic_timeline.pdf){#fig:timeline
+![Share of the gap between no adaptation and the oracle recovered during an
+injected attack (E7). (a) Each point averages the runs of one attack, duration,
+delay and budget. (b) Mean over both attacks; bars span the lowest and highest
+run.](results/figures/fig6_useful_window.pdf){#fig:window
 width=100%}
 
 <!-- prettier-ignore-start -->
 
-**What the decision rules found.** The hypotheses were judged by rules
-fixed before the analysis, though after some runs had started
-(Table 3). H2 holds, but by construction: the KS detector never reads a
-label. H1 is inconclusive: on CIC, supervised detection slowed by only
-0.24 s per second of delay (95 % CI −0.06 to 0.54) and ADWIN fired on
-38 % of onsets, probably because ARF absorbs the error jump first.
-<!-- src: hypotheses.json#H1.E1_direction --> H3 is refuted: 93.3 % of
-12,660 recoveries respected the floor, short of the 95 % required; on
-CIC 8.6 % beat it. <!-- src: hypotheses.json#H3.pooled, H3.families.E1 -->
-Exploratory checks suggest labels did not cause these early recoveries:
-37.5 % came before any post-drift label could arrive, and they were
-more frequent after attacks resembling an earlier one (10.3 % against
-6.9 %). <!-- src: hypotheses_v2.json#H8 --> H4 is not supported: regret
-grew with $D$ on CIC and Kyoto but not under E3's persistent attack, and
-the burst gain, though never above its bound, was too noisy to show
-independence of $D$. <!-- src: hypotheses.json#H4 --> Kyoto has no
-onset under the registered rule, so it does not enter H3.
+The natural stream agrees. Five of the seven CIC-IDS2017 attacks analysed
+last 10 to 21 minutes from first to last flow; the two port scans last 88
+and 106. <!-- src: results/aggregated/cic_attack_spans.json -->
+With $B = 5$ %, ARF's median regret rose from 9 errors per 1,000 flows
+with immediate labels to 128 at five minutes and 232 at twenty, then
+barely moved up to two hours (Figure 3). Without adaptation it is 348.
+<!-- src: essay_numbers.json#E1_dense_median (exploratory grid, 5 seeds) -->
+At a delay of 30 minutes every label from the five short attacks comes
+too late, against roughly two thirds of those from the scans. At two
+hours all do. <!-- src: cic_attack_spans.json#in_time_30min -->
 
 <!-- prettier-ignore-end -->
 
-<!-- include: results/tables/tab4_hypotheses.md -->
+![CIC-IDS2017: (a) median regret of ARF by verification delay, with the range
+over five seeds shaded; (b) time from first to last flow of each
+attack.](results/figures/fig7_delay_vs_attack_span.pdf){#fig:delay
+width=100%}
+
+<!-- prettier-ignore-start -->
+
+Budget buys little of this back. In the main grid (Table 2), ARF with
+$B = 5$ % and labels five minutes late did no better than with
+$B = 0.1$ % and immediate ones (137 against 128). At 30 minutes and
+two hours the smallest budget even had the lowest median regret. Stale labels that teach an attack already over are one possible
+reason; no experiment here isolates it. Batch retraining is worse placed:
+with $B \le 1$ % it stayed at the unadapted level even with immediate
+labels. <!-- src: E1/runs.parquet via tab5_median_regret.md -->
+
+Kyoto 2006+, a honeypot stream covering three years, shows the other
+side. ARF lost little with labels up to a day late. At seven days its
+regret reached 33–58 against 207 without adaptation, while batch
+retraining lost nearly all of its benefit at every budget.
+<!-- src: E2/runs.parquet via tab5_median_regret.md -->
+
+<!-- prettier-ignore-end -->
+
+<!-- include: results/tables/tab5_median_regret.md -->
+
+<!-- prettier-ignore-start -->
+
+**What the decision rules found.** Table 3 lists every verdict, including
+three against the original predictions. H3, the floor itself, is refuted
+by its rule: 93.3 % of 12,660 cases respected it, short of 95 %. The
+figure is kinder than it looks, because 5,828 of those cases never
+recovered and pass by default. Among the 6,832 that did, 12.4 % beat the
+floor: none on synthetic drift, 20 % in the main CIC grid.
+<!-- src: hypotheses.json#H3.pooled; essay_numbers.json#H3_counts -->
+The arithmetic cannot fail, but its input can. Of the 578 violations in
+that grid, 183 occurred with no delay, where only the calibrated $m_a$
+can be at fault. Another 159 recovered before any post-drift label could
+arrive, so labels did not cause them. All 159 were in Portscan and DDoS,
+which follow related attacks; a model that already half-knows an attack
+is the likely explanation, though a dip in the oracle's own score would
+look the same.
+<!-- src: essay_numbers.json#H3_counts.E1 (constant delays only) -->
+
+H1 is inconclusive on CIC: detection slowed by 0.24 s per second of delay
+(95 % CI −0.06 to 0.54) and the ADWIN detector fired on 38 % of onsets.
+Scarce labels explain part of that. It fired on 10 % of onsets at
+$B = 0.1$ % and 56 % at 5 %, with little difference between learners.
+<!-- src: hypotheses.json#H1.E1_direction; essay_numbers.json#E1_adwin_rate_by_budget, _by_learner -->
+H4 fails because regret did not grow with $D$ under E3, an injected
+attack lasting 1.6 days. That experiment turned out to be a poor test.
+Its attack began at 06:29 UTC, hours before the day's benign traffic, and
+no run recovered in under 6.4 hours at any delay, which hides
+differences of two hours or less.
+<!-- src: hypotheses.json#H4.E3a; essay_numbers.json#E3_min_tau_rec_hours_by_delay -->
+
+<!-- prettier-ignore-end -->
+
+<!-- include: results/tables/tab6_decisions.md -->
 
 **Weak spot 4: the data and the label unit flatter the models.** The benchmark
-datasets themselves contain labelling and construction errors [@liu2022error],
-and SOCs label _alerts_, not individual flows [@alahmadi2022falsepositives].
-Flow-level labels after a delay are thus an optimistic proxy: real verification
-is slower and noisier than simulated here, so the floor measured in this study
-is a lower bound on the operational one.
+datasets contain labelling and construction errors [@liu2022error], and SOCs
+label _alerts_, not individual flows [@alahmadi2022falsepositives]. Flow-level
+labels that are late but always correct are an optimistic proxy.
 
-**The gap.** No adaptation strategy that waits for labels can learn from a drift
-before the verification pipeline labels it, and a label that arrives after the
-attack has ended is worth almost nothing; current evaluations, by granting
-labels on request, can show neither.
+**The gap.** A strategy that waits for labels cannot learn from an attack before
+the verification pipeline has labelled it, and what it learns after the attack
+has ended does nothing for that attack. Evaluations that grant labels on request
+can show neither effect.
 
 # Future Prognosis
 
-**Drivers.** Three dated catalysts tie the gap to obligations. NIS2's 24-hour
-clock starts at awareness [@nis2], so a model that needs $D$ hours to recover
-from a drift postpones awareness of the attacks that caused it. CRA reporting of
-actively exploited vulnerabilities has applied since 11 September 2026, with the
-full regime from 11 December 2027 [@cra]. Under the AI Act as amended by the
-Digital Omnibus, an ML-NIDS used as a safety component of critical digital
-infrastructure may be high-risk (Annex III, point 2), which would make
-documented accuracy, robustness and post-market monitoring mandatory from 2
-December 2027 [@aiact]; whether a given NIDS falls in scope must be argued case
-by case, not assumed. Behind all three lies the same scarce input: analyst time,
-already consumed by false positives [@alahmadi2022falsepositives], is what sets
-both $D$ and $B$.
+**Drivers.** Three dates tie the gap to obligations. NIS2's 24-hour clock starts
+at awareness [@nis2], so slow recovery does not breach the deadline; it
+postpones the moment at which the clock starts, which is arguably worse. CRA
+reporting of actively exploited vulnerabilities has applied since 11 September
+2026, with the full regime from 11 December 2027 [@cra]. Under the AI Act as
+amended by the Digital Omnibus, an ML-NIDS used as a safety component of
+critical digital infrastructure may be high-risk (Annex III, point 2), which
+would make documented accuracy, robustness and post-market monitoring mandatory
+from 2 December 2027 [@aiact]; whether a given NIDS falls in scope must be
+argued case by case. Behind all three lies the same scarce input: analyst time
+sets both $D$ and $B$.
 
 **Outlook, 3–5 years.** Three developments follow from the gap, each with an
 observable indicator.
 
 <!-- prettier-ignore-start -->
 
-1. _Delay- and budget-aware evaluation becomes expected._ By 2030, NIDS
-   adaptation papers at top venues will report performance as a
-   function of $(D, B)$ rather than with labels on request, as
-   Apruzzese's deployment-faithful testbeds demand; the indicator is the
-   share of such papers whose evaluation sections or artefacts vary
-   label delay.
-2. _Label-free detection plus validated promotion becomes the default
-   MLOps pattern_, because only detection can escape $D$, while
-   adaptation still pays it. The indicator is whether NIDS products
-   document drift monitoring and model-change approval as part of AI Act
-   and ISO/IEC 42001 conformity. In this study ($D$ = 30 min, $B$ = 1 %),
-   a promotion gate never hurt ARF and cut its regret by 46–57 per 1,000
-   flows under periodic and supervised retraining, yet no policy came
-   closer to the oracle than 293, against 348 without adaptation; bursts
-   never exceeded their bound and gained nothing in the median
-   (Figure 4).
-   <!-- src: results/aggregated/E4_policies/runs.parquet (mean regret_1000 by policy, learner, gate); hypotheses.json#H4.E4b.median_ratio_to_bound -->
-3. _LLM-assisted triage shortens $D$ but adds label noise_, turning the
-   delay–noise trade-off into the next evaluation axis; the indicator is
-   reported label-error rates next to triage times.
+1. _Evaluation reports delay, budget and attack duration together._ By
+   2030, NIDS adaptation papers at top venues will give performance as a
+   function of $(D, B)$ and state how long their attacks last. The
+   indicator is the share of such papers that vary label delay. The third
+   variable matters because durations differ so much: in backscatter
+   traces from 2001–2004, 60 % of denial-of-service attacks lasted under
+   10 minutes and 85 % under an hour [@moore2006inferring], old figures
+   but far below any investigation measured in days.
+2. _Triage splits into a fast lane and a slow one._ Fraud detection
+   already learns from both [@dalpozzolo2018credit]. The prediction
+   tested here was that verifying 10 % of labels in five minutes, and the
+   rest in 2 or 24 hours, would win back more than half the cost of slow
+   verification. It won back 30 % (95 % CI 17–41 %), so that prediction
+   failed. <!-- src: hypotheses_v2.json#H7 -->
+   Larger shares did better, 66 % at a quarter of the labels and 89 % at
+   half, but those two figures are exploratory.
+   <!-- src: essay_numbers.json#E8_exploratory -->
+   Language models may staff the fast lane; the indicator is whether
+   vendors publish label-error rates next to triage times.
+3. _Model changes get a gate._ In this study ($D$ = 30 min, $B$ = 1 %) a
+   promotion gate cut ARF's mean regret by 46 per 1,000 flows under
+   periodic retraining and 57 under supervised retraining. It did so by
+   blocking bad replacements: gated ARF ended at 294–295, where plain
+   online learning already stood (294). With periodic batch retraining
+   the gate made things worse, 338 against 321.
+   <!-- src: results/aggregated/E4_policies/runs.parquet (mean regret_1000 by learner, policy, gate) -->
+   The indicator is whether NIDS products document model-change approval
+   as part of AI Act or ISO/IEC 42001 conformity.
+
+Deployment adds latency of its own. On two slices with no model change,
+the Kafka–Spark replay matched the simulator almost exactly: at most
+0.023 % of decisions differed.
+<!-- src: results/aggregated/stream/e5_parity.parquet#pred_disagreement -->
+On a third slice, with one retraining, it missed the 0.01 macro-F1
+tolerance. The new model went live 16 s late in event time with a 1 s
+trigger and 148 s late with a 5 s trigger, changing 1.8 % and 7.3 % of
+decisions. <!-- src: essay_numbers.json#E5_drift_slice (Kafka, replay x60, one seed) -->
+One seed settles nothing, but it shows where to look: model hand-over,
+not scoring speed.
 
 <!-- prettier-ignore-end -->
-
-![Retraining policies at $D$ = 30 min and $B$ = 1 % with and without a
-promotion gate (a), and budget-burst gain relative to its bound (b)
-(E4).](results/figures/fig4_policies_burst.pdf){#fig:policies width=100%}
-
-<!-- prettier-ignore-start -->
-
-Deployment adds its own latency on top of $D$: models in production are
-updated in micro-batches. The Kafka–Spark replay reproduced the
-simulator: none of 10,570 CIC decisions changed at 1, 5 or 30 s
-triggers, and at most 0.023 % of 21,781 Kyoto decisions did (Figure 5).
-<!-- src: results/aggregated/stream/e5_parity.parquet#pred_disagreement, max_abs_delta_macro_f1 <= 0.0003 -->
-The testbed scored 7,500–11,600 flows/s at an end-to-end p95 latency of
-7–13 s, limited by the scorer (Table 4):
-<!-- src: results/aggregated/stream/e6_perf.parquet --> seconds, against
-verification delays of minutes to days. The replayed slices held no
-alarm or promotion, however, so the time a retrained model takes to go
-live remains unmeasured.
-
-<!-- prettier-ignore-end -->
-
-![Macro-F1 difference between the Kafka–Spark replay and the simulator
-by micro-batch trigger (E5).](results/figures/fig5_stream_parity.pdf){#fig:parity
-width=60%}
-
-<!-- include: results/tables/tab3_stream_perf.md -->
 
 **Actionable takeaways.** First, report detection performance as a function of
-verification delay and budget, in research and in vendor evaluations, never as a
-single score. Second, treat analyst verification time as a security KPI and
-compare it with how long attacks last: on CIC-IDS2017, labels that arrived after
-an attack had ended were worth almost nothing, whatever the budget. Third,
-invest in label-free drift detection and gated promotion, and do not count on
-saved budget: bursts never turned it into a measurable gain.
+verification delay and budget, never as a single score. Second, compare analyst
+verification time with how long attacks last, and spend on speed before volume
+when the first exceeds the second. Third, do not count on saved budget: in 241
+of 270 paired runs a labelling burst changed nothing.
+<!-- src: essay_numbers.json#E4_burst_pairs -->
 
 # Conclusion
 
 <!-- prettier-ignore-start -->
 
-Recovery is bounded by verification, not by learning. No
-label-dependent adaptation recovers in less than
-$D + (m_a - C)^+/(B\lambda)$, so the verification delay acts as an
-additive floor that better detectors, larger budgets and budget bursts
-cannot remove; only label-free detection and shorter verification can.
-Compared with the immediate-label assumption, the difference is not a
-small correction. On controlled drift the bound held in every run, and
-supervised detection slowed almost one-for-one with the delay. On
-CIC-IDS2017, ARF with labels five minutes late kept 63–72 % of the
-improvement over no adaptation that immediate labels give, and with
-30 minutes to two hours only 1–45 %;
+How much can a streaming NIDS recover? Roughly the share of the attack
+that is left once enough verified labels have arrived. On injected
+attacks that share predicted the outcome closely. On CIC-IDS2017, ARF
+with labels five minutes late kept 63–72 % of the improvement that
+immediate labels give, and with 30 minutes to two hours 1–45 %.
 <!-- src: E1/runs.parquet (arf; (R_static − R)/(R_static − R_{D=0}) per B, medians) -->
-on Kyoto 2006+ it kept at least 97 % up to one day and 74–94 % at
-seven days. <!-- src: E2/runs.parquet (same computation) --> Where an
-attack is shorter than the delay, published evaluations credit
-adaptation with a benefit that a SOC would never see.
+On Kyoto 2006+ it kept about 97 % or more up to one day and 74–94 % at
+seven days. <!-- src: E2/runs.parquet (same computation) -->
+Where an attack is shorter than the delay, evaluations that grant labels
+on request credit adaptation with a benefit a SOC would never see.
+
+The evidence has limits. The injected attacks come from two families, at
+one time of day, and both are easy to learn. The real datasets are dated
+laboratory and honeypot traffic, and their labels are never wrong once
+they arrive. The bound also counts one attack at a time: a late label
+still has value if the same attack returns, which the early recoveries on
+CIC hint at and no experiment here measures.
+
+The decision rules need a caveat too. Those for H1–H4 were fixed before
+the analysis but after some runs had started. Those for H6 and H7 were
+prompted by the earlier results and written, with their code, before the
+new runs, but they were committed to the public repository only
+afterwards. Outside readers cannot verify that order, so this is not a
+pre-registration.
 
 <!-- prettier-ignore-end -->
 
-The evidence has limits. The controlled streams are synthetic, the real datasets
-are dated laboratory and honeypot traffic, and flow-level labels are kinder than
-alert-level verification, so the measured floor is optimistic. These limits
-point in one direction: in a real SOC the delay term can only be larger. The
-method adds two caveats: the decision rules were fixed after some runs had
-started, so they are no pre-registration, and the role of attack duration is
-still untested on new runs.
-
-The next study should therefore measure the label-delay distribution of a real
-SOC, from alert to confirmed ground truth, together with the duration of the
-attacks it confirms, for at least three months, and re-run this grid with that
-empirical distribution instead of constant and log-normal delays.
+The next study should measure two distributions in a real SOC for at least three
+months: the time from alert to confirmed ground truth, and the duration and
+recurrence of the attacks it confirms. With both, the useful window stops being
+a simulation parameter and becomes something a SOC can compute.
 
 # References {.unnumbered}
 

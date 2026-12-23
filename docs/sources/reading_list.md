@@ -92,3 +92,19 @@ These five are the rows of Table 1. Cells are filled in
 | cra      | Regulation (EU) 2024/2847 (Cyber Resilience Act)                                                                                 | **S**  | In force 10.12.2024; Art. 14 reporting applies from 11.9.2026; general application 11.12.2027 (Art. 71)                                                                                                                                                                       |
 | aiact    | Regulation (EU) 2024/1689 (AI Act) as amended by Regulation (EU) 2026/1744 (Digital Omnibus on AI, 8.7.2026, in force 27.7.2026) | **S**  | Annex III point 2: "AI systems intended to be used as safety components in the management and operation of critical digital infrastructure, road traffic, or in the supply of water, gas, heating or electricity"; stand-alone Annex III obligations now apply from 2.12.2027 |
 | iso42001 | ISO/IEC 42001:2023                                                                                                               | X      | Named in the prognosis without a reference entry (standard, paywalled; no claim depends on its text)                                                                                                                                                                          |
+
+## 7. Added in the 2026-12-23 revision
+
+Bibliographic data checked at the source named. "Read" says how much of the
+paper supports the claim; read the full text before relying on more than that.
+
+| ID | Checked at | Read | Use |
+| --- | --- | --- | --- |
+| csaba2024label | NeurIPS 2024 page | abstract | Performance falls with label delay; more compute does not repair it |
+| wan2024nonstationary | PMLR 235 | arXiv version, Theorem 2 | Matching worst-case dynamic-regret lower bound; no budget, no recovery time |
+| pham2022stream | Crossref | abstract | Active learning degrades under verification latency |
+| castellani2022stream | Crossref | arXiv version | More budget right after a detected drift helps at a fixed total |
+| dalpozzolo2018credit | Crossref | authors' PDF | Separate classifiers for fast feedback and delayed labels |
+| botacin2025realistic | Crossref | abstract | Queue-induced label delay raises attack opportunity by up to 75 % |
+| yang2024true | USENIX page | abstract | 24K-134K alerts/day, 0.01 % true attacks, 53-day investigations |
+| moore2006inferring | Crossref | §5.3.3 | 60 % of DoS attacks under 10 min, 85 % under 1 h (2001-2004) |

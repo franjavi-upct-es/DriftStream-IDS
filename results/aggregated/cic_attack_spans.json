@@ -1,0 +1,65 @@
+[
+ {
+  "family": "DoS Slowloris",
+  "start": 1499258934.5392199,
+  "n_flows": 3859,
+  "span_min": 21.280251185099285,
+  "p5_p95_min": 20.01458390156428,
+  "in_time_30min": 0.0,
+  "in_time_2h": 0.0
+ },
+ {
+  "family": "DoS Slowhttptest",
+  "start": 1499260537.93681,
+  "n_flows": 1740,
+  "span_min": 19.680469131469728,
+  "p5_p95_min": 17.834745228290558,
+  "in_time_30min": 0.0,
+  "in_time_2h": 0.0
+ },
+ {
+  "family": "DoS Hulk",
+  "start": 1499262203.1947038,
+  "n_flows": 158468,
+  "span_min": 18.188622721036275,
+  "p5_p95_min": 15.605185107390087,
+  "in_time_30min": 0.0,
+  "in_time_2h": 0.0
+ },
+ {
+  "family": "DoS GoldenEye",
+  "start": 1499263803.2317529,
+  "n_flows": 7567,
+  "span_min": 9.771394868691763,
+  "p5_p95_min": 9.169464337825776,
+  "in_time_30min": 0.0,
+  "in_time_2h": 0.0
+ },
+ {
+  "family": "Infiltration - Portscan",
+  "start": 1499360431.7067552,
+  "n_flows": 65422,
+  "span_min": 105.54374986489614,
+  "p5_p95_min": 37.232394742965695,
+  "in_time_30min": 0.29774387820610804,
+  "in_time_2h": 0.0
+ },
+ {
+  "family": "Portscan",
+  "start": 1499446532.11709,
+  "n_flows": 159066,
+  "span_min": 88.352319085598,
+  "p5_p95_min": 30.347863177458446,
+  "in_time_30min": 0.3695824374787824,
+  "in_time_2h": 0.0
+ },
+ {
+  "family": "DDoS",
+  "start": 1499453791.796937,
+  "n_flows": 95144,
+  "span_min": 19.647480567296345,
+  "p5_p95_min": 17.532952479521434,
+  "in_time_30min": 0.0,
+  "in_time_2h": 0.0
+ }
+]
