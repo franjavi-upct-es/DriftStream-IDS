@@ -3,7 +3,7 @@
 # Essay self-review against the course rubric (T7.6)
 
 Draft reviewed: `essay/essay.md` as of 2026-12-04 (build: 6 pages A4, 2,065
-words counted by `driftstream essay wordcount`, 9 pending spans). Re-run this
+words, 9 pending spans). Re-run this
 review after the E1–E6 results replace the pending spans, then once more after
 the external read (T7.7).
 

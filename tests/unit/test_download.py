@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import io
 import re
 import stat
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -51,7 +53,9 @@ def test_months_and_kyoto_urls() -> None:
 def test_kyoto_source_is_the_pinned_kaggle_archive() -> None:
     (rf,) = kyoto_files("2007-01", "2009-12")
     assert rf.url == KYOTO_URL
-    assert rf.url.startswith("https://www.kaggle.com/api/v1/datasets/download/")
+    assert rf.url.startswith(
+        "https://www.kaggle.com/api/v1/datasets/download/"
+    )
     assert rf.url.endswith(f"?datasetVersionNumber={KYOTO_KAGGLE_VERSION}")
     assert rf.target == Path(
         f"raw/kyoto2006/_zips/kyoto-2006-kaggle-v{KYOTO_KAGGLE_VERSION}.zip"
@@ -100,8 +104,31 @@ def test_fetch_restarts_when_range_is_ignored(tmp_path: Path) -> None:
     src.write_bytes(b"abcdef")
     dest = tmp_path / "file.bin"
     dest.with_name("file.bin.part").write_bytes(b"zz")  # stale partial
-    fetch(src.as_uri(), dest)
+    assert fetch(src.as_uri(), dest) == 6
     assert dest.read_bytes() == b"abcdef"
+    assert not dest.with_suffix(".bin.part").exists()
+
+
+def test_fetch_resumes_when_range_is_honored(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dest = tmp_path / "file.bin"
+    partial = dest.with_suffix(".bin.part")
+    partial.write_bytes(b"abc")
+
+    class PartialResponse(io.BytesIO):
+        status = 206
+
+    def open_range(request: urllib.request.Request, *, timeout: float):
+        assert request.get_header("Range") == "bytes=3-"
+        assert not dest.exists()
+        return PartialResponse(b"def")
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_range)
+    assert fetch("https://example.test/fixture.bin", dest) == 3
+    assert dest.read_bytes() == b"abcdef"
+    assert not partial.exists()
 
 
 def test_checksums_record_verify_and_mismatch(tmp_path: Path) -> None:
@@ -160,7 +187,9 @@ def test_sync_downloads_once_and_extracts(tmp_path: Path) -> None:
 
 
 def test_safe_extract_filters_members_but_checks_all(tmp_path: Path) -> None:
-    archive = _zip(tmp_path / "a.zip", {"keep/1.txt": b"1", "drop/2.txt": b"2"})
+    archive = _zip(
+        tmp_path / "a.zip", {"keep/1.txt": b"1", "drop/2.txt": b"2"}
+    )
     written = safe_extract(archive, tmp_path / "d", members=r"^keep/")
     assert written == [(tmp_path / "d/keep/1.txt").resolve()]
     assert not (tmp_path / "d/drop").exists()

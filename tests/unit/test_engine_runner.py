@@ -173,6 +173,32 @@ def test_engine_promotes_and_resets_detectors() -> None:
     assert kinds == ["promotion"]
 
 
+def test_promotion_replaces_cached_scores_mid_chunk() -> None:
+    class FrozenLearner(ConstLearner):
+        def predict_proba_many(self, xs: Sequence[Features]) -> list[float]:
+            return [self.score] * len(xs)
+
+    evaluator = PrequentialEvaluator(
+        window=10, sample_every=5, save_predictions=True
+    )
+    engine = Engine(
+        learner=FrozenLearner(0.1),
+        learner_factory=lambda: FrozenLearner(0.9),
+        selector=RandomSelector(1.0, 10.0, np.random.default_rng(0)),
+        oracle=LabelOracle(ConstantDelay(1.0), np.random.default_rng(0)),
+        detectors=[],
+        policy=RetrainOnTick(),
+        evaluator=evaluator,
+        tick_seconds=4.0,
+        lookahead=10,
+    )
+    result = engine.run(_flows(list(range(10))))
+    assert result.promotions == 1
+    assert [row[2:] for row in evaluator.predictions] == [(0.1, 0, 1)] * 4 + [
+        (0.9, 1, 2)
+    ] * 6
+
+
 def test_engine_gate_defers_without_enough_holdout() -> None:
     gate = GateSpec(holdout_fraction=0.2, min_holdout=1_000)
     eng = _engine(RetrainOnTick(gate), delay=0.0)
@@ -223,7 +249,9 @@ def test_pairing_error_accepts_valid_cells_and_rejects_others() -> None:
     assert (
         pairing_error(
             _cfg(
-                learner={"_target_": "driftstream.learners.batch.BatchLearner"},
+                learner={
+                    "_target_": "driftstream.learners.batch.BatchLearner"
+                },
                 policy={"_target_": CONTINUOUS},
                 detector={"kind": "none"},
             )

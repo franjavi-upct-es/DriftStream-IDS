@@ -11,7 +11,6 @@ pulls them from `results/` so the PDF always shows the current results.
 make tables            # at least tab1 (needs only docs/sources/sota_table.yaml)
 make essay             # draft PDF: essay/build/essay.pdf (pending items in red)
 make essay-strict      # submission build: fails while anything is pending
-make wordcount         # words per section (target 2,500 ± 10 %)
 ```
 
 Requirements (Ubuntu): `sudo apt install pandoc texlive-xetex

@@ -256,4 +256,6 @@ def build(
     if res.returncode != 0:
         raise RuntimeError(f"pandoc failed:\n{res.stderr[-4000:]}")
     pages = _pdf_pages(output) if fmt == "pdf" else None
-    return BuildReport(output=output, words=words, missing=missing, pages=pages)
+    return BuildReport(
+        output=output, words=words, missing=missing, pages=pages
+    )

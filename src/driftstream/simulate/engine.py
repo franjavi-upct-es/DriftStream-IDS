@@ -202,7 +202,9 @@ class Engine:
         """
         unsup = [d for d in self.detectors if d.kind == "unsupervised"]
         feat_dets = [d for d in unsup if getattr(d, "uses_features", False)]
-        pred_dets = [d for d in unsup if not getattr(d, "uses_features", False)]
+        pred_dets = [
+            d for d in unsup if not getattr(d, "uses_features", False)
+        ]
         n = 0
         start = time.perf_counter()
         it = iter(flows)

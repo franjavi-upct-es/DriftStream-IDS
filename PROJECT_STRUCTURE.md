@@ -340,8 +340,7 @@ driftstream-ids/
 ├── scripts/                          # (Phase 2+)
 │   ├── download_data.sh              # Thin wrapper over `driftstream data download`
 │   ├── run_all.sh                    # Full pipeline (ARCHITECTURE §15.5)
-│   ├── benchmark_throughput.py       # Simulator flows/s (feeds the compute budget)
-│   └── wordcount.py                  # Essay word count (excluding refs)
+│   └── benchmark_throughput.py       # Simulator flows/s (feeds the compute budget)
 │
 ├── tests/
 │   ├── conftest.py                   # Fixtures: repo root, config dir, raw-data fixtures
@@ -729,7 +728,6 @@ the ROADMAP task that will implement them.
 | `driftstream stream run [overrides] [--transport kafka,memory] [--triggers 1,5,30] [--seeds 0-2] [--force]`             | E5: simulator reference + one stream run per transport × trigger → `parity.json`, `parity_summary.csv`; E6 (`partitions_levels` in the experiment): perf grid → `results/tables/tab3_stream_perf.md`                 | ✅   |
 | `driftstream stream compare --run <dir> --sim <dir>`                                                                    | Offline evaluation + parity of one stream run                                                                                                                                                                        | ✅   |
 | `driftstream essay build [--format pdf\|docx] [--strict]`                                                               | Pandoc build into `essay/build/`; pulls tables/figures from `results/`, missing ones and `{.pending}` spans shown in red; `--strict` refuses while any remain                                                        | ✅   |
-| `driftstream essay wordcount [path]`                                                                                    | Words per section (abstract + body + captions; no references, tables, comments) vs 2,500 ± 10 %                                                                                                                      | ✅   |
 
 ---
 
@@ -820,22 +818,22 @@ results/stream/e6_throughput/<hash>/seed=0/p=3/trigger=1s/map_in_pandas/perf.jso
 | `make coverage`                                    | Fast tests with a coverage report                                                                | < 2 min                         |
 | `make check`                                       | `lint` + `typecheck` + `test` (what CI runs)                                                     | < 3 min                         |
 | `make test-all`                                    | `pytest` (includes integration + slow)                                                           | ~10 min                         |
-| `make data`                                        | download + ETL + validate for both datasets                                                      | 30–90 min (Kyoto ETL dominates) |
+| `make data`                                        | download + ETL (skipped when `data/processed/<ds>/CHECKSUMS.sha256` exists) + validate           | 30–90 min (Kyoto ETL dominates) |
 | `make bench`                                       | Simulator throughput benchmark                                                                   | minutes                         |
 | `make e0`                                          | calibrate → refs → controls → grid → `analyze e0`                                                | ≈ 1 h on 16 workers             |
 | `make e0-sensitivity`                              | ADWIN δ and KS `w_test` sweeps (T4.7)                                                            | minutes                         |
-| `make e1` … `make e4`, `make e3-att`               | calibrate (E1–E3) → references → grids → variants                                                | see ARCHITECTURE §11.8          |
+| `make e1` … `make e4`, `make e3-att`               | calibrate (E1–E3, only if the JSON is missing) → references → grids → variants                   | see ARCHITECTURE §11.8          |
 | `make refs-batch-oracle`                           | only the `batch_oracle` references of E0–E3 (within-class sanity check)                          | hours (every `m_min` labels, an HGB refit)|
+| `make e7-calibrate` / `e7` / `e8` / `e1-dense`     | E7 `m_a` calibration (before the freeze); E7 and E8 (refuse to start before the `prereg-v2` tag); E1-dense (exploratory) | hours                           |
 | `make stream-up` / `stream-down` / `stream-status` | docker compose profile `core` (first build of the Spark image: ~10 min)                          | ~1 min                          |
 | `make stream-monitoring`                           | `core` + Prometheus/Grafana (127.0.0.1:3000)                                                     | ~1 min                          |
 | `make stream-smoke`                                | `pytest -m stream tests/e2e` on the running stack                                                | ~1 min                          |
-| `make stream-e5`                                   | E5 on CIC and Kyoto slices, Kafka + memory, triggers 1/5/30 s                                    | ≈ 1 h                           |
+| `make stream-e5`                                   | E5 on CIC and Kyoto slices (1/5/30 s) and a CIC slice with a promotion (1/5 s), Kafka + memory; starts the stack | ≈ 1 h                           |
 | `make stream-e5-memory`                            | E5 deterministic decomposition only (no docker)                                                  | minutes                         |
 | `make stream-e6`                                   | E6: partitions 1/3/6 × triggers 1/5 s × 2 scorer variants                                        | ≈ 1–2 h                         |
-| `make results`                                     | `aggregate` → `analyze-e0` → `hypotheses` → `sanity` → `figures` → `tables` (each also a target) | minutes                         |
+| `make results`                                     | `aggregate` → `analyze-e0` → `hypotheses` → `prereg-v2` → `sanity` → `figures` → `tables`        | minutes                         |
 | `make essay` / `make essay-strict`                 | Draft PDF / submission PDF (fails while results are pending)                                     | seconds                         |
-| `make wordcount`                                   | Essay words per section                                                                          | seconds                         |
-| `make all`                                         | Everything, in order                                                                             | ~1–2 days compute               |
+| `make all`                                         | Everything, in order: data → test → E0–E4, A-ATT → E1-dense → E7 calibration → E7, E8 (stops without the `prereg-v2` tag) → E5, E6 → stack down → results → essay. Serial (`.NOTPARALLEL`); done steps are skipped; `JOBS=n` sets the workers (default: free GB / 2, ≤ 16) | ~1–2 days compute               |
 | `make clean-interim`                               | Remove `data/interim/`                                                                           | —                               |
 
 \*Durations are refined in ROADMAP Phase 3 after the benchmark.
@@ -1043,7 +1041,7 @@ Experiment card template:
 | Item            | Convention                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Source          | `essay/essay.md` (Pandoc Markdown, English, British spelling, `lang: en-GB`)                                                                                |
-| Length          | ≈ 2,500 words excluding references; checked with `driftstream essay wordcount`                                                                              |
+| Length          | ≈ 2,500 words excluding references; reported by `driftstream essay build`                                                                                   |
 | Format          | A4; body 11–12 pt; title + 100-word abstract on page 1, Introduction right below                                                                            |
 | Citations       | `refs.bib` + CSL (IEEE by default; switch if the course specifies another style)                                                                            |
 | Figures         | Max 2 figures + 2 tables (Table 1 SotA, Table 2 D×B); generated by `analysis/` and included by the build (`<!-- include: … -->`, `![…](results/figures/…)`) |

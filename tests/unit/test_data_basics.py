@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -84,6 +86,12 @@ def test_keep_mask_rate_and_nesting() -> None:
     assert small.mean() == pytest.approx(0.1, abs=0.005)
     assert large.mean() == pytest.approx(0.25, abs=0.005)
     assert not (small & ~large).any()  # kept at 10 % => kept at 25 %
+    assert not keep_mask(keys, 0.0, 0).any()
+    assert keep_mask(keys, 1.0, 0).all()
+    np.testing.assert_array_equal(
+        keep_mask(keys[::-1], 0.1, 0),
+        small[::-1],
+    )
     with pytest.raises(ValueError, match="fraction"):
         keep_mask(keys, 1.5, 0)
 
@@ -113,7 +121,18 @@ def test_warmup_spec_from_config() -> None:
         WarmupSpec()
 
 
-def test_profiles_strict_removes_shortcuts(tmp_path) -> None:
+def test_first_days_excludes_events_at_the_cutoff() -> None:
+    noon = pd.Timestamp("2017-07-03 12:00", tz="UTC").timestamp()
+    t = np.array([noon, noon + 86_399.5, noon + 86_400, noon + 86_400.5])
+    assert warmup_mask(t, WarmupSpec(first_days=1)).tolist() == [
+        True,
+        True,
+        False,
+        False,
+    ]
+
+
+def test_profiles_strict_removes_shortcuts(tmp_path: Path) -> None:
     cols = ["flow_id", "f_dst_port", "f_protocol", "f_flow_duration"]
     profiles = build_profiles("cicids2017", cols)
     assert profiles["default"].numeric == (

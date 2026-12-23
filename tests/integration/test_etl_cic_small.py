@@ -72,24 +72,30 @@ def test_identifiers_dropped_and_time_sorted(processed) -> None:
 
 def test_imputation_uses_warmup_medians_only(processed, cic_raw_dir) -> None:
     _, report, df = processed
-    assert report.nan_imputed["f_flow_bytes_s"] > 0
-
-    def median_of(days: set[str]) -> float:
-        raw = pd.concat(
-            [
-                pd.read_csv(p)
-                for p in sorted(cic_raw_dir.rglob("*.csv"))
-                if p.stem in days
-            ]
-        ).drop_duplicates()  # fixture duplicates are exact row copies
-        vals = pd.to_numeric(raw["Flow Bytes/s"], errors="coerce")
-        return float(vals.replace([np.inf, -np.inf], np.nan).median())
-
-    warm = median_of({"monday", "tuesday"})
-    every = median_of({"monday", "tuesday", "wednesday", "thursday", "friday"})
-    assert warm != pytest.approx(every)  # the choice of slice matters
+    raw = pd.concat(
+        [pd.read_csv(p) for p in sorted(cic_raw_dir.rglob("*.csv"))],
+        ignore_index=True,
+    ).drop_duplicates()
+    values = pd.to_numeric(raw["Flow Bytes/s"], errors="coerce")
+    values = values.replace([np.inf, -np.inf], np.nan)
+    warmup = raw["Timestamp"].str[:10].isin(WARMUP.days)
+    warm = float(values[warmup].median())
+    assert warm != pytest.approx(values.median())
     assert report.imputation_medians["f_flow_bytes_s"] == pytest.approx(warm)
-    assert np.isfinite(df["f_flow_bytes_s"]).all()
+
+    # Compare every output value against the corresponding raw UTC row.
+    times = pd.to_datetime(raw["Timestamp"], utc=True).map(
+        pd.Timestamp.timestamp
+    )
+    expected = values.fillna(warm).to_numpy(dtype=np.float32)
+    assert df["f_flow_bytes_s"].dtype == np.float32
+    np.testing.assert_array_equal(
+        df["f_flow_bytes_s"], expected[np.argsort(times.to_numpy())]
+    )
+    np.testing.assert_allclose(
+        df["event_time"], np.sort(times), rtol=0, atol=1e-6
+    )
+    assert report.nan_imputed["f_flow_bytes_s"] == values.isna().sum() > 0
 
 
 def test_onsets_on_expected_days_and_eligibility(processed) -> None:
@@ -116,7 +122,11 @@ def test_strict_profile_removes_port_and_protocol(processed) -> None:
     ("policy", "delta_attack"), [("attack", 18), ("drop", 0)]
 )
 def test_attempted_policies(
-    cic_raw_dir: Path, tmp_path: Path, processed, policy: str, delta_attack: int
+    cic_raw_dir: Path,
+    tmp_path: Path,
+    processed,
+    policy: str,
+    delta_attack: int,
 ) -> None:
     _, base_report, base = processed
     report = run_cic_etl(
@@ -124,8 +134,15 @@ def test_attempted_policies(
     )
     df = load_frame(tmp_path)
     assert df["y"].sum() == base["y"].sum() + delta_attack
+    attempted = df[df["label_raw"].str.endswith("- Attempted")]
     if policy == "drop":
         assert report.rows_written == base_report.rows_written - 18
+        assert attempted.empty
+    else:
+        assert report.rows_written == base_report.rows_written
+        assert len(attempted) == delta_attack
+        assert attempted["y"].eq(1).all()
+        assert attempted["family"].value_counts().to_dict() == report.attempted
 
 
 def test_off_day_timestamps_fail_loudly(

@@ -47,6 +47,22 @@ def test_attack_share_reflects_prior_drift() -> None:
     assert share.iloc[-1] > 0.4
 
 
+def test_time_bins_use_utc_and_exclude_empty_bins() -> None:
+    frame = pd.DataFrame(
+        {
+            "event_time": [T0 + 59.5, T0, T0 + 60, T0 + 180],
+            "y": [1, 0, 1, 0],
+        }
+    )
+    index = pd.to_datetime(T0 + np.array([0, 60, 180]), unit="s", utc=True)
+    rate = eda.arrival_rate(frame, bin_seconds=60)
+    share = eda.attack_share(frame, bin_seconds=60)
+    pd.testing.assert_index_equal(rate.index, index.rename(rate.index.name))
+    pd.testing.assert_index_equal(share.index, index.rename(share.index.name))
+    assert rate.tolist() == pytest.approx([2 / 60, 1 / 60, 1 / 60])
+    assert share.tolist() == [0.5, 1.0, 0.0]
+
+
 def test_family_timeline_orders_by_first_appearance() -> None:
     timeline = eda.family_timeline(_frame())
     assert list(timeline.index) == ["KNOWN", "UNKNOWN"]
@@ -55,7 +71,9 @@ def test_family_timeline_orders_by_first_appearance() -> None:
 
 
 def test_feature_shift_flags_the_moving_feature() -> None:
-    shift = eda.feature_shift(_frame(), ["f_shift", "f_stable"], period="month")
+    shift = eda.feature_shift(
+        _frame(), ["f_shift", "f_stable"], period="month"
+    )
     assert list(shift.index) == ["2007-01", "2007-02", "2007-03"][: len(shift)]
     assert (shift.iloc[0] == 0).all()
     assert shift["f_shift"].iloc[1] > 0.5 > shift["f_stable"].iloc[1]

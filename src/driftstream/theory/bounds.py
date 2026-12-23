@@ -35,6 +35,7 @@ __all__ = [
     "predict",
     "recovery_floor",
     "recovery_floor_lognormal",
+    "recovery_floor_two_tier",
     "regret",
     "regret_per_1000",
     "tau_det_sup",
@@ -311,6 +312,56 @@ def recovery_floor(
     _check_non_negative("delay", delay)
     _check_non_negative("bucket_capacity", bucket_capacity)
     return delay + collection_time(max(m - bucket_capacity, 0.0), budget, rate)
+
+
+def recovery_floor_two_tier(
+    fast_delay: float,
+    slow_delay: float,
+    fast_share: float,
+    m: float,
+    budget: float,
+    rate: float,
+    bucket_capacity: float = 0.0,
+) -> float:
+    """Recovery floor when a share of the labels takes a fast lane (E8).
+
+    A share ``phi`` of the queried labels is verified after ``D_f`` and the
+    rest after ``D_s >= D_f``. Labels then arrive at ``phi * B * lambda``
+    from ``t0 + D_f`` and at ``(1 - phi) * B * lambda`` more from
+    ``t0 + D_s``; the floor is the first time ``t`` at which::
+
+        phi*B*lambda*(t - D_f)^+ + (1-phi)*B*lambda*(t - D_s)^+ >= (m - C)^+
+
+    It equals :func:`recovery_floor` at ``D_s`` for ``phi = 0`` and at
+    ``D_f`` for ``phi = 1``, and decreases with ``phi``.
+
+    Args:
+        fast_delay: Delay of the fast lane ``D_f``, seconds.
+        slow_delay: Delay of the regular lane ``D_s``, seconds.
+        fast_share: Share ``phi`` of the labels in the fast lane.
+        m: Post-drift labels needed (``m_a``).
+        budget: Labelling budget ``B``, fraction.
+        rate: Flow arrival rate ``lambda``, flows/s.
+        bucket_capacity: Token-bucket cap ``C``, tokens.
+
+    Returns:
+        Seconds after the onset.
+    """
+    _check_non_negative("fast_delay", fast_delay)
+    _check_fraction("fast_share", fast_share)
+    if slow_delay < fast_delay:
+        raise ValueError("slow_delay must be >= fast_delay")
+    if fast_share == 0.0:
+        return recovery_floor(slow_delay, m, budget, rate, bucket_capacity)
+    if fast_share == 1.0:
+        return recovery_floor(fast_delay, m, budget, rate, bucket_capacity)
+    _check_non_negative("bucket_capacity", bucket_capacity)
+    need = max(m - bucket_capacity, 0.0)
+    t_fast = fast_delay + collection_time(need, budget, rate * fast_share)
+    if t_fast <= slow_delay:
+        return t_fast
+    got = label_rate(budget, rate, fast_share) * (slow_delay - fast_delay)
+    return slow_delay + collection_time(need - got, budget, rate)
 
 
 def _norm_cdf(x: float) -> float:

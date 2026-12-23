@@ -64,7 +64,9 @@ print(rate.describe())
 # %%
 timeline = eda.family_timeline(df)
 onsets = json.loads((DATA / "drift_onsets.json").read_text())["families"]
-timeline["eligible"] = [onsets[f]["eligible_per_onset"] for f in timeline.index]
+timeline["eligible"] = [
+    onsets[f]["eligible_per_onset"] for f in timeline.index
+]
 timeline["in_warmup"] = [onsets[f]["in_warmup"] for f in timeline.index]
 print(timeline.to_string())
 

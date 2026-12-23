@@ -2,14 +2,14 @@
   "sources": {
     "e0_report": "results/aggregated/e0_report.json",
     "families": {
-      "E0": 4350,
-      "E1": 980,
-      "E1_lognormal": 200,
-      "E2": 730,
-      "E2_lognormal": 190,
-      "E3": 375,
-      "E4_policies": 150,
-      "E4_burst": 380
+      "E0": 4380,
+      "E1": 990,
+      "E1_lognormal": 210,
+      "E2": 735,
+      "E2_lognormal": 195,
+      "E3": 390,
+      "E4_policies": 160,
+      "E4_burst": 390
     }
   },
   "H1": {

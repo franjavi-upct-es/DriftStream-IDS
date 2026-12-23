@@ -66,7 +66,9 @@ def finalise_frame(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _partition_values(event_time: pd.Series, partition: Partition) -> pd.Series:
+def _partition_values(
+    event_time: pd.Series, partition: Partition
+) -> pd.Series:
     ts = pd.to_datetime(event_time, unit="s", utc=True)
     fmt = "%Y-%m-%d" if partition == "day" else "%Y-%m"
     return ts.dt.strftime(fmt)

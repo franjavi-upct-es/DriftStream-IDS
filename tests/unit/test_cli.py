@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -48,17 +49,6 @@ def test_not_implemented_helper_exits_with_code_3() -> None:
     with pytest.raises(typer.Exit) as exc:
         _not_implemented("future command", "T9.9")
     assert exc.value.exit_code == EXIT_NOT_IMPLEMENTED
-
-
-def test_essay_wordcount_command(tmp_path: Path) -> None:
-    src = tmp_path / "e.md"
-    src.write_text(
-        "---\nabstract: |\n  Two words.\n---\n\n# Intro\n\nOne two three.\n"
-    )
-    result = runner.invoke(app, ["essay", "wordcount", str(src)])
-    assert result.exit_code == 0, result.output
-    assert "abstract: 2" in result.output
-    assert "Intro: 3" in result.output
 
 
 def test_analyze_commands_are_implemented() -> None:
@@ -113,7 +103,8 @@ def test_stream_commands_are_implemented() -> None:
     for name in ("up", "down", "status", "run", "compare"):
         assert name in result.output
     compare = runner.invoke(app, ["stream", "compare", "--help"])
-    assert "--sim" in compare.output
+    # On GitHub Actions Typer forces colour, which splits "--sim" with codes.
+    assert "--sim" in re.sub(r"\x1b\[[0-9;]*m", "", compare.output)
 
 
 def test_stream_docker_commands_build_compose_calls(
@@ -199,6 +190,7 @@ def test_data_commands_end_to_end(cic_raw_dir: Path, tmp_path: Path) -> None:
         app, ["data", "validate", "--dataset", "cic", *common, *paths]
     )
     assert bad.exit_code == 1
+    assert "stats.json" in bad.output
 
 
 def test_data_download_uses_the_checksum_registry(
@@ -228,6 +220,7 @@ def test_data_download_uses_the_checksum_registry(
     assert first.exit_code == 0, first.output
     assert "checksum recorded" in first.output
     strict = runner.invoke(app, [*argv, "--strict"])
+    assert strict.exit_code == 0, strict.output
     assert "checksum verified" in strict.output
 
 
@@ -249,13 +242,17 @@ def test_sweep_expansion_equals_full_compose() -> None:
     )
     assert len(cfgs) == 4
     assert dropped == 0
-    full = _compose(
-        CONFIG_DIR,
-        "config",
-        ["dataset=synth_sea", "oracle.budget=0.05", "seed=3"],
-    )
-    full.pop("hydra", None)
-    assert cfgs[-1] == full
+    expected = []
+    for dataset in ("synth_gaussian", "synth_sea"):
+        for budget in (0.02, 0.05):
+            full = _compose(
+                CONFIG_DIR,
+                "config",
+                [f"dataset={dataset}", f"oracle.budget={budget}", "seed=3"],
+            )
+            full.pop("hydra", None)
+            expected.append(full)
+    assert cfgs == expected
 
 
 def test_sweep_rejects_unknown_value_key() -> None:
@@ -280,4 +277,15 @@ def test_bench_prints_throughput(tmp_path: Path) -> None:
         ],
     )
     assert result.exit_code == 0, result.output
-    assert "arf+adwin+ods" in out.read_text()
+    payload = json.loads(out.read_text())
+    assert json.loads(result.stdout) == payload
+    assert set(payload) == {
+        "arf+adwin+ods",
+        "arf+ks+odu",
+        "arf+none+continuous",
+        "batch+none+periodic",
+    }
+    for row in payload.values():
+        assert row["flows"] == 1000
+        assert row["seconds"] > 0
+        assert row["flows_per_second"] > 0

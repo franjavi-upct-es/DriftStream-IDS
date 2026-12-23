@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from driftstream.cli import _compose
-from driftstream.data.splits import WarmupSpec
+from driftstream.data.loaders import load_frame
+from driftstream.data.splits import WarmupSpec, warmup_mask
 from driftstream.etl.cicids2017 import run_cic_etl
 from driftstream.simulate.runner import run_config
 
@@ -49,6 +51,7 @@ def _cfg(processed: Path, tmp: Path, extra: list[str]) -> dict[str, object]:
             "dataset.subsample=1.0",
             "evaluation.window=50",
             "evaluation.sample_every=10",
+            "evaluation.save_predictions=true",
             f"output_root={tmp}",
             "oracle.budget=0.5",
             "oracle.delay.mean_seconds=60",
@@ -73,7 +76,15 @@ def test_e1_cells_run_on_etl_output(
     out = run_config(_cfg(processed, tmp_path, extra))
     s = out.summary
     assert out.status == "done"
-    assert s["n_flows"] > 0
+    frame = load_frame(processed)
+    test_slice = ~warmup_mask(
+        frame["event_time"].to_numpy(),
+        WarmupSpec(days=("2017-07-03", "2017-07-04")),
+    )
+    expected = frame.loc[test_slice, "flow_id"].tolist()
+    scored = pd.read_parquet(out.run_dir / "predictions.parquet")
+    assert s["n_flows"] == len(expected) > 0
+    assert scored["flow_id"].tolist() == expected
     assert s["budget_respected"]
     assert (out.run_dir / "_DONE").is_file()
 
@@ -94,6 +105,7 @@ def test_e3_injection_runs_and_is_detected(
         ],
     )
     out = run_config(cfg)
+    assert out.status == "done"
     meta = out.summary["stream_meta"]
     assert meta["injected_family"] == "DoS Hulk"
     assert meta["prevalence"] == pytest.approx(0.2, abs=0.01)
@@ -101,4 +113,4 @@ def test_e3_injection_runs_and_is_detected(
     assert [o["name"] for o in det["onsets"]] == ["inject:DoS Hulk"]
     assert det["detection_rate"] == 1.0
     summary = json.loads((out.run_dir / "summary.json").read_text())
-    assert summary["family_recall"].keys() <= {"DoS Hulk", "BENIGN"}
+    assert summary["family_recall"].keys() == {"DoS Hulk"}

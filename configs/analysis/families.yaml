@@ -52,3 +52,16 @@ families:
     runs: [e4_burst, e4_burst_baseline]
     refs: [e1_refs]
     calibration: results/calibration/e1_cic_grid.json
+  # preregistration_v2.md (H6-H8); not read by hypotheses.py (H1-H4)
+  E7:
+    runs: [e7_duration]
+    refs: [e7_refs]
+    calibration: results/calibration/e7_duration.json
+  E8:
+    runs: [e8_fast_lane]
+    refs: [e1_refs]
+    calibration: results/calibration/e1_cic_grid.json
+  E1_dense:                                # exploratory, not pre-registered
+    runs: [e1_dense]
+    refs: [e1_refs]
+    calibration: results/calibration/e1_cic_grid.json

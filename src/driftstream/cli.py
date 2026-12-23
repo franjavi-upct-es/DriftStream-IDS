@@ -50,7 +50,7 @@ stream_app = typer.Typer(
     no_args_is_help=True,
 )
 essay_app = typer.Typer(
-    help="Essay build and word count.",
+    help="Essay build.",
     no_args_is_help=True,
 )
 
@@ -196,7 +196,9 @@ def _sweep_configs(
                     continue
                 key, _, raw = ovr.partition("=")
                 if OmegaConf.select(cfg, key, default=missing) is missing:
-                    raise ConfigError(f"sweep key {key!r} is not in the config")
+                    raise ConfigError(
+                        f"sweep key {key!r} is not in the config"
+                    )
                 OmegaConf.update(cfg, key, _parse_value(raw), merge=False)
             plain = OmegaConf.to_container(cfg, resolve=True)
             assert isinstance(plain, dict)
@@ -451,7 +453,9 @@ ConfigDir = Annotated[Path, typer.Option(help="Hydra config directory.")]
 DataRoot = Annotated[Path, typer.Option(help="The data/ directory.")]
 Overrides = Annotated[
     list[str] | None,
-    typer.Argument(help="Hydra overrides, e.g. dataset.window.end=2007-03-31."),
+    typer.Argument(
+        help="Hydra overrides, e.g. dataset.window.end=2007-03-31."
+    ),
 ]
 
 
@@ -489,7 +493,9 @@ def data_download(
             window = cfg["window"]
             assert isinstance(window, dict)
             files = kyoto_files(str(window["start"]), str(window["end"]))
-        for res in sync(files, data_root, sums, strict=strict, extract=extract):
+        for res in sync(
+            files, data_root, sums, strict=strict, extract=extract
+        ):
             got = "downloaded" if res.downloaded else "present"
             typer.echo(
                 f"{res.file.target}: {got}, checksum {res.status}, "
@@ -499,7 +505,9 @@ def data_download(
 
 @data_app.command("etl")
 def data_etl(
-    dataset: Annotated[DatasetChoice, typer.Option(help="Dataset to process.")],
+    dataset: Annotated[
+        DatasetChoice, typer.Option(help="Dataset to process.")
+    ],
     spark_master: Annotated[
         str, typer.Option(help="Spark master URL (Kyoto ETL only).")
     ] = "local[*]",
@@ -749,6 +757,32 @@ def analyze_hypotheses(
     report = decide(agg_dir)
     path = agg_dir / "hypotheses.json"
     path.write_text(json.dumps(report, indent=2) + "\n")
+    typer.echo(json.dumps(report["summary"], indent=2))
+    typer.echo(f"written: {path}")
+
+
+@analyze_app.command("prereg-v2")
+def analyze_prereg_v2(
+    agg_dir: Annotated[Path, typer.Option()] = Path("results/aggregated"),
+) -> None:
+    """Apply the preregistration_v2.md rules (H6, H7) and the H8 tables."""
+    import pandas as pd  # noqa: PLC0415
+
+    from driftstream.analysis import prereg_v2  # noqa: PLC0415
+    from driftstream.analysis.hypotheses import load_family  # noqa: PLC0415
+
+    e7_runs, e7_on = load_family(agg_dir, "E7")
+    e8_runs, _ = load_family(agg_dir, "E8")
+    e1 = [load_family(agg_dir, f)[1] for f in ("E1", "E1_lognormal")]
+    _, e3_on = load_family(agg_dir, "E3")
+    report = {
+        "H6": prereg_v2.h6(e7_runs, e7_on),
+        "H7": prereg_v2.h7(e8_runs),
+        "H8": prereg_v2.h8(pd.concat(e1, ignore_index=True), e3_on),
+    }
+    report["summary"] = {k: v["decision"] for k, v in report.items()}
+    path = agg_dir / "hypotheses_v2.json"
+    path.write_text(json.dumps(report, indent=2, default=str) + "\n")
     typer.echo(json.dumps(report["summary"], indent=2))
     typer.echo(f"written: {path}")
 
@@ -1041,21 +1075,6 @@ def essay_build(
     typer.echo(f"pending spans: {rep.words.pending}")
     for rel in rep.missing:
         typer.echo(f"missing result: {rel}")
-
-
-@essay_app.command("wordcount")
-def essay_wordcount(
-    path: Annotated[Path, typer.Argument()] = Path("essay/essay.md"),
-) -> None:
-    """Count essay words, excluding references, tables and comments."""
-    from driftstream.analysis.essay import count_words  # noqa: PLC0415
-
-    wc = count_words(path.read_text(encoding="utf-8"))
-    typer.echo(f"abstract: {wc.abstract}")
-    for name, n in wc.sections.items():
-        typer.echo(f"{name}: {n}")
-    status = "ok" if wc.within_target() else "outside 2,500 ± 10 %"
-    typer.echo(f"total: {wc.total} ({status}); pending spans: {wc.pending}")
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -228,9 +228,13 @@ def test_n_star_increases_as_delta_decreases() -> None:
 
 
 def test_n_star_has_one_value_per_clock_phase() -> None:
-    phases = n_star_by_phase(0.05, 0.25, 2000, ADWINParams(clock=16))
+    params = ADWINParams(clock=16)
+    phases = n_star_by_phase(0.05, 0.25, 2000, params)
     assert len(phases) == 16
-    assert all(math.isfinite(v) and v > 0 for v in phases)
+    for phase, updates in enumerate(phases):
+        assert math.isfinite(updates) and updates > 0
+        assert (2000 + phase + updates) % params.clock == 0
+    assert n_star(0.05, 0.25, 2000, params) == pytest.approx(sum(phases) / 16)
 
 
 def test_n_star_is_censored_beyond_the_horizon() -> None:

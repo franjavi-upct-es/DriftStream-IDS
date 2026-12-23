@@ -52,7 +52,11 @@ from driftstream.analysis.aggregate import (
 from driftstream.evaluation.calibration import cell_key
 from driftstream.evaluation.recovery import recovery_time
 from driftstream.evaluation.regret import paired_regret
-from driftstream.theory.bounds import recovery_floor, recovery_floor_lognormal
+from driftstream.theory.bounds import (
+    recovery_floor,
+    recovery_floor_lognormal,
+    recovery_floor_two_tier,
+)
 
 __all__ = [
     "Family",
@@ -61,6 +65,7 @@ __all__ = [
     "load_families",
     "onset_outcomes",
     "series_frame",
+    "window_counts",
 ]
 
 LABEL_FREE = frozenset({"none"})  # policies that never use labels
@@ -167,6 +172,17 @@ def _floor(
     sigma = float(cfg["oracle"]["delay"].get("sigma", 0.0) or 0.0)
     if row["delay_kind"] == "LogNormalDelay" and delay > 0 and sigma > 0:
         return recovery_floor_lognormal(delay, sigma, m, budget, rate, cap)
+    if row["delay_kind"] == "TwoTierDelay":
+        node = cfg["oracle"]["delay"]
+        return recovery_floor_two_tier(
+            float(node["fast_seconds"]),
+            delay,
+            float(node["fast_share"]),
+            m,
+            budget,
+            rate,
+            cap,
+        )
     return recovery_floor(delay, m, budget, rate, cap)
 
 
@@ -177,6 +193,26 @@ def _interval_rate(run: pd.DataFrame, lo: float, hi: float) -> float:
         return math.nan
     first = inside[0] - 1 if inside[0] > 0 else inside[0]
     return float((n[inside[-1]] - n[first]) / (t[inside[-1]] - t[first]))
+
+
+def window_counts(
+    metrics: pd.DataFrame, t0: float, t1: float
+) -> tuple[float, float, float]:
+    """Errors, flows and attack flows of a run inside ``[t0, t1]`` (E7).
+
+    Differences of the cumulative counters between the last sample before
+    ``t0`` (or the stream start) and the last sample at or before ``t1``.
+    """
+    t = metrics["t"].to_numpy(float)
+    end = np.flatnonzero(t <= t1)
+    if end.size == 0 or not t1 > t0:
+        return math.nan, math.nan, math.nan
+    before = np.flatnonzero(t < t0)
+    out = []
+    for col in ("cum_errors", "n", "cum_attacks"):
+        x = metrics[col].to_numpy(float)
+        out.append(float(x[end[-1]] - (x[before[-1]] if before.size else 0.0)))
+    return out[0], out[1], out[2]
 
 
 def change_points(
@@ -353,6 +389,29 @@ def _whole_run(
     return reg.per_1000, reg.excess_errors
 
 
+def _with_attack_window(runs: pd.DataFrame) -> pd.DataFrame:
+    """Add window errors/flows/attacks for runs with a finite attack (E7)."""
+    if (
+        "attack_duration" not in runs
+        or not runs["attack_duration"].notna().any()
+    ):
+        return runs
+    cols: dict[str, list[float]] = {"win_errors": [], "win_flows": []}
+    cols["win_attacks"] = []
+    cols["win_seconds"] = []
+    for r in runs.to_dict("records"):
+        a, t0 = float(r["attack_duration"]), float(r["t0"])
+        if not (math.isfinite(a) and math.isfinite(t0)):
+            vals: tuple[float, ...] = (math.nan,) * 4
+        else:
+            t1 = min(t0 + a, float(r["stream_end"]))
+            m = load_metrics(Path(str(r["run_dir"])))
+            vals = (*window_counts(m, t0, t1), t1 - t0)
+        for k, v in zip(cols, vals, strict=True):
+            cols[k].append(v)
+    return runs.assign(**cols)
+
+
 def onset_outcomes(
     runs_root: Path, family: Family
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -386,7 +445,9 @@ def onset_outcomes(
             for r in orc.to_dict("records")
         }
     oracle_dirs = {
-        sig: d for (sig, lrn), d in within_dirs.items() if lrn == ORACLE_LEARNER
+        sig: d
+        for (sig, lrn), d in within_dirs.items()
+        if lrn == ORACLE_LEARNER
     }
     cache: dict[Path, pd.DataFrame] = {}
     cps: dict[str, list[dict[str, Any]]] = {}
@@ -402,7 +463,9 @@ def onset_outcomes(
         return metrics_of(oracle_dirs.get(sig))
 
     floors = FloorTable(family.calibration)
-    all_runs = pd.concat([runs, refs], ignore_index=True) if len(refs) else runs
+    all_runs = (
+        pd.concat([runs, refs], ignore_index=True) if len(refs) else runs
+    )
     regrets: list[tuple[float, float]] = []
     within: list[tuple[float, float]] = []
     delta_eps: list[float] = []
@@ -420,7 +483,9 @@ def onset_outcomes(
         within.append(
             (0.0, 0.0) if is_own_ref else _whole_run(r, metrics_of(own))
         )
-        delta_eps.append(floors.delta_eps(load_config(Path(str(r["run_dir"])))))
+        delta_eps.append(
+            floors.delta_eps(load_config(Path(str(r["run_dir"]))))
+        )
         if r["oracle_reference"]:
             continue
         if sig not in cps:
@@ -443,6 +508,7 @@ def onset_outcomes(
             )
         ],
     )
+    all_runs = _with_attack_window(all_runs)
     per = pd.DataFrame(rows)
     if per.empty:
         return all_runs, per

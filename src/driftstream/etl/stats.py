@@ -84,6 +84,8 @@ def compute_stats(
         },
         f"rate_per_{rate_bin}": {
             pd.Timestamp(float(k), unit="s", tz="UTC").isoformat(): float(v)
-            for k, v in zip(rate.index.to_numpy(), rate.to_numpy(), strict=True)
+            for k, v in zip(
+                rate.index.to_numpy(), rate.to_numpy(), strict=True
+            )
         },
     }

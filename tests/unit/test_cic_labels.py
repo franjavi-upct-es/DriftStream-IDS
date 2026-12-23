@@ -45,3 +45,7 @@ def test_unknown_labels_fail_loudly(raw: str) -> None:
 
 def test_every_attack_family_has_an_expected_day() -> None:
     assert set(FAMILIES) - {"BENIGN"} == set(EXPECTED_DAY)
+    for family in FAMILIES:
+        assert map_label(family) == (family, False)
+        if family != "BENIGN":
+            assert map_label(f"{family} - Attempted") == (family, True)

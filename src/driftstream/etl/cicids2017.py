@@ -96,7 +96,13 @@ _CANONICAL = {
 _ATTEMPTED = re.compile(r"\s*-\s*attempted\s*$", re.IGNORECASE)
 
 #: Identifier columns dropped before modelling (never features).
-IDENTIFIERS: tuple[str, ...] = ("id", "Flow ID", "Src IP", "Src Port", "Dst IP")
+IDENTIFIERS: tuple[str, ...] = (
+    "id",
+    "Flow ID",
+    "Src IP",
+    "Src Port",
+    "Dst IP",
+)
 #: Fraction of rows allowed outside their file's UTC day.
 DAY_TOLERANCE = 1e-3
 
@@ -176,7 +182,9 @@ class CicEtlReport:
 
 def _read_day(path: Path) -> pd.DataFrame:
     try:
-        df: pd.DataFrame = pd.read_csv(path, encoding="utf-8", low_memory=False)
+        df: pd.DataFrame = pd.read_csv(
+            path, encoding="utf-8", low_memory=False
+        )
     except UnicodeDecodeError:  # older releases were written in cp1252
         df = pd.read_csv(path, encoding="cp1252", low_memory=False)
     df.columns = [str(c).strip() for c in df.columns]
@@ -314,7 +322,10 @@ def run_cic_etl(
     df = finalise_frame(df)
     report.rows_written = len(df)
     onsets = compute_onsets(
-        df, warmup=warmup, min_flows=min_family_flows, expected_day=EXPECTED_DAY
+        df,
+        warmup=warmup,
+        min_flows=min_family_flows,
+        expected_day=EXPECTED_DAY,
     )
     write_dataset(
         df,

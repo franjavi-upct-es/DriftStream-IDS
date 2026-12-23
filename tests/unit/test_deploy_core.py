@@ -146,7 +146,12 @@ def test_every_message_round_trips(topic: str, msg: Any) -> None:
     assert back.schema_version == 1
 
 
-def test_flows_raw_carries_no_ground_truth() -> None:
+@pytest.mark.parametrize(
+    ("field", "value"), [("y", 1), ("family", "A"), ("label", 1)]
+)
+def test_flows_raw_carries_no_ground_truth(
+    field: str, value: int | str
+) -> None:
     # ADR-010: labels never travel in flows.raw.
     assert not {"y", "family", "label"} & set(FlowRaw.model_fields)
     with pytest.raises(ValueError, match="Extra inputs"):
@@ -156,7 +161,7 @@ def test_flows_raw_carries_no_ground_truth() -> None:
                 "event_time": 0.0,
                 "dataset": "d",
                 "features": {},
-                "y": 1,
+                field: value,
             }
         )
 
@@ -275,10 +280,14 @@ def test_service_loop_restart_from_snapshot_is_exactly_once(
     # Crash: a new instance restores the snapshot and re-reads from the
     # last commit; the records after it are processed exactly once.
     cons.rewind()
+    # A duplicate from the committed prefix arrives after the restart.
+    prod.produce(FLOWS_SCORED, "0", encode(_scored(0)))
     svc2 = _Counter()
     loop2 = ServiceLoop(svc2, cons, prod, state_dir=tmp_path)
     assert svc2.total == 6.0
-    loop2.drain()
+    assert loop2.drain() == 5
+    assert loop2.processed == 4
+    assert loop2.dedup.duplicates == 1
     assert svc2.total == 10.0
 
 
@@ -326,7 +335,11 @@ def test_file_champion_store_points_atomically_and_prunes(
     assert store.load((1, 5)) == b"r5"
     assert store.load((1, 0)) == b"v1"  # promotions are kept
     names = sorted(p.name for p in tmp_path.glob("*.pkl"))
-    assert names == ["v0001r000000.pkl", "v0001r000004.pkl", "v0001r000005.pkl"]
+    assert names == [
+        "v0001r000000.pkl",
+        "v0001r000004.pkl",
+        "v0001r000005.pkl",
+    ]
     store.publish(2, 0, b"v2", {})
     assert FileChampionStore(tmp_path).pointer() == (2, 0)
 

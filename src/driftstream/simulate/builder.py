@@ -32,10 +32,18 @@ from pathlib import Path
 from typing import Any
 
 from driftstream.core.errors import ConfigError
-from driftstream.core.interfaces import AdaptationPolicy, DriftDetector, Learner
+from driftstream.core.interfaces import (
+    AdaptationPolicy,
+    DriftDetector,
+    Learner,
+)
 from driftstream.data.features import load_profile
 from driftstream.data.injection import make_injection
-from driftstream.data.loaders import StreamData, load_stream
+from driftstream.data.loaders import (
+    StreamData,
+    load_stream,
+    release_unused_memory,
+)
 from driftstream.data.slicing import SliceSpec, slice_flows
 from driftstream.data.splits import WarmupSpec, warmup_mask
 from driftstream.data.subsample import keep_mask
@@ -47,7 +55,11 @@ from driftstream.detectors.mmd_features import MMDFeatureDetector
 from driftstream.evaluation.prequential import PrequentialEvaluator
 from driftstream.learners.arf import ARFLearner
 from driftstream.learners.batch import BatchLearner, StaticLearner
-from driftstream.oracle.delay_models import ConstantDelay, LogNormalDelay
+from driftstream.oracle.delay_models import (
+    ConstantDelay,
+    LogNormalDelay,
+    TwoTierDelay,
+)
 from driftstream.oracle.label_oracle import LabelOracle
 from driftstream.policies.base import NullPolicy
 from driftstream.policies.budget_burst import BudgetBurstPolicy
@@ -191,7 +203,9 @@ def _dataset_stream(cfg: Cfg, seed: int) -> StreamData:
     warm = WarmupSpec.from_config(ds["warmup"])
     frac = float(ds.get("subsample", 1.0))
     sub_seed = child_seeds(seed)["subsample"]
-    keep = None if frac >= 1.0 else (lambda ids: keep_mask(ids, frac, sub_seed))
+    keep = (
+        None if frac >= 1.0 else (lambda ids: keep_mask(ids, frac, sub_seed))
+    )
     onsets: list[tuple[str, float]] = []
     onset_file = Path(str(ds.get("onsets") or ""))
     if ds.get("onsets") and onset_file.is_file():
@@ -208,6 +222,11 @@ def _dataset_stream(cfg: Cfg, seed: int) -> StreamData:
             str(inj["family"]),
             float(inj["prevalence"]),
             t0_fraction=float(inj.get("t0_fraction", 1.0 / 3.0)),
+            duration_seconds=(
+                None
+                if inj.get("duration_seconds") is None
+                else float(inj["duration_seconds"])
+            ),
             seed=child_seeds(seed)["synthetic"],
         )
     return load_stream(
@@ -273,6 +292,13 @@ def _oracle(cfg: Cfg, seed: int, oracle_ref: bool) -> LabelOracle:
             float(node["mean_seconds"]), float(node.get("sigma", 1.0))
         )
         return LabelOracle(delay, rng)
+    if kind == "TwoTierDelay":
+        two = TwoTierDelay(
+            float(node["mean_seconds"]),
+            float(node["fast_seconds"]),
+            float(node["fast_share"]),
+        )
+        return LabelOracle(two, rng)
     raise ConfigError(f"unknown delay model {node.get('_target_')!r}")
 
 
@@ -310,7 +336,9 @@ def _policy(cfg: Cfg, learner: Learner, oracle_ref: bool) -> AdaptationPolicy:
     ds, run, pnode = cfg["dataset"], cfg["run"], cfg["policy"]
     m_min = int(ds.get("m_min", 500))
     if oracle_ref:
-        return ContinuousPolicy() if learner.online else RefitEveryPolicy(m_min)
+        return (
+            ContinuousPolicy() if learner.online else RefitEveryPolicy(m_min)
+        )
     if isinstance(learner, StaticLearner):
         return NullPolicy()
     det_kind = cfg["detector"].get("kind", "none")
@@ -335,7 +363,9 @@ def _policy(cfg: Cfg, learner: Learner, oracle_ref: bool) -> AdaptationPolicy:
         factories: dict[str, Callable[[], AdaptationPolicy]] = {
             "ContinuousPolicy": ContinuousPolicy,
             "PeriodicPolicy": lambda: PeriodicPolicy(
-                float(p.get("period_seconds", ds.get("periodic_seconds", 3600)))
+                float(
+                    p.get("period_seconds", ds.get("periodic_seconds", 3600))
+                )
             ),
             "OnDetectSupervised": lambda: OnDetectSupervised(
                 int(p.get("m_min", m_min))
@@ -364,7 +394,8 @@ class Built:
 
     Attributes:
         engine: The engine, with a production model fitted on warm-up.
-        stream: The stream (warm-up slice already consumed).
+        stream: The stream; its warm-up slice was consumed and emptied
+            (``warm_x`` and ``warm_y`` are ``[]``).
         oracle_reference: Whether this is the ``D = 0, B = 1`` reference.
     """
 
@@ -412,4 +443,9 @@ def build(cfg: Cfg, seed: int) -> Built:
         tick_seconds=float(cfg["run"]["tick_seconds"]),
         buffer_size=max(buffer, 1),
     )
+    # The warm-up dicts only feed the fit above (≈ 0.5 GB on CIC): drop
+    # them for the rest of the run. Rebind, never clear in place, since
+    # a learner may keep the list it was fitted on.
+    stream.warm_x, stream.warm_y = [], []
+    release_unused_memory()
     return Built(engine, stream, oracle_ref)

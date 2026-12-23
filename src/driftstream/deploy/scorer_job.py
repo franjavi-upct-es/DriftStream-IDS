@@ -236,7 +236,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0915
     def _account(start: float, rows: int) -> None:
         stats["batches"] += 1
         stats["rows"] += max(rows, 0)
-        stats["batch_ms"].append(round(1000 * (time.perf_counter() - start), 3))
+        stats["batch_ms"].append(
+            round(1000 * (time.perf_counter() - start), 3)
+        )
 
     sink = foreach_batch if args.variant == "foreach_batch" else map_in_pandas
     query = (

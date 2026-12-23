@@ -11,6 +11,7 @@ Parquet output (sink).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -111,12 +112,12 @@ def _label(i: int, t: float, r: float, y: int = 1, pred: int = 0) -> LabelMsg:
 
 # ----------------------------------------------------------------- selector
 def test_selector_queries_within_budget_and_applies_bursts() -> None:
-    sel = RandomSelector(0.1, 1.0, np.random.default_rng(0))
+    sel = RandomSelector(0.1, 50.0, np.random.default_rng(0))
     svc = SelectorService(sel)
     msgs = [(FLOWS_SCORED, _scored(i, float(i))) for i in range(200)]
     out = _run(svc, msgs)
     assert all(t == LABELS_REQUESTS for t, _ in out)
-    assert len(out) == svc.labels_spent <= 0.1 * 200 + 1
+    assert 0 < len(out) == svc.labels_spent <= 0.1 * 200 + 50
     burst = ControlCommand(
         seq=1,
         now=0.0,
@@ -124,9 +125,9 @@ def test_selector_queries_within_budget_and_applies_bursts() -> None:
         actions=[BurstCmd(factor=5.0, until=1e9)],
     )
     svc2 = SelectorService(RandomSelector(0.1, 50.0, np.random.default_rng(0)))
-    _run(svc2, [(COMMANDS, burst), *msgs])
+    accelerated = _run(svc2, [(COMMANDS, burst), *msgs])
     assert svc2.bursts == 1
-    assert svc2.labels_spent > svc.labels_spent
+    assert svc.labels_spent < len(accelerated) == svc2.labels_spent <= 70
 
 
 # ------------------------------------------------------------------- oracle
@@ -173,6 +174,12 @@ def test_oracle_releases_after_delay_then_watermarks() -> None:
     assert first.y == 1  # ground truth from storage
     assert first.release_time == 11.0
     assert out[-1][1].final
+    assert svc.stats() == {
+        "labels_requested": 3,
+        "labels_released": 3,
+        "labels_pending": 0,
+        "unknown_requests": 0,
+    }
 
 
 def test_oracle_ignores_unknown_flows() -> None:
@@ -195,7 +202,9 @@ class _Det:
     def update_prediction(self, pred: Any) -> DriftAlarm | None:
         self.preds += 1
         if self.preds == 3:
-            return DriftAlarm("fake", "unsupervised", pred.event_time, 1.0, 0.5)
+            return DriftAlarm(
+                "fake", "unsupervised", pred.event_time, 1.0, 0.5
+            )
         return None
 
     def update_label(self, lab: DelayedLabel) -> DriftAlarm | None:
@@ -208,11 +217,15 @@ class _Det:
 
 def test_drift_monitor_routes_and_resets_when_new_version_scores() -> None:
     unsup, sup = _Det("unsupervised"), _Det("supervised")
-    svc = DriftMonitorService([unsup, sup], {i: {"f_a": 0.0} for i in range(9)})
+    svc = DriftMonitorService(
+        [unsup, sup], {i: {"f_a": 0.0} for i in range(9)}
+    )
     promo = ModelUpdate(
         seq=1, model_name="m", kind="promotion", version=2, registered_at=2.5
     )
-    reset = ControlCommand(seq=1, now=7.0, source="alarm", actions=[ResetCmd()])
+    reset = ControlCommand(
+        seq=1, now=7.0, source="alarm", actions=[ResetCmd()]
+    )
     out = _run(
         svc,
         [
@@ -431,11 +444,20 @@ def test_metrics_sink_writes_every_topic_as_parquet(tmp_path: Path) -> None:
         ],
     )
     sink.flush()
-    assert len(read_topic(tmp_path, FLOWS_SCORED)) == 1
+    scored = read_topic(tmp_path, FLOWS_SCORED)
+    assert scored["flow_id"].tolist() == [1]
+    assert scored["score"].tolist() == [0.5]
+    labels = read_topic(tmp_path, LABELS_DELAYED)
+    assert labels["flow_id"].tolist() == [1]
+    assert labels["release_time"].tolist() == [2.0]
     cmds = read_topic(tmp_path, COMMANDS)
     assert cmds.loc[0, "cmds"] == "retrain"
     assert "sink_wall_ms" in cmds.columns
     assert sink.final
+    assert json.loads((tmp_path / "progress.json").read_text()) == {
+        "scored": 1,
+        "final": True,
+    }
     assert read_topic(tmp_path, "missing.topic").empty
 
 

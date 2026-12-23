@@ -135,7 +135,9 @@ def discover_day_files(raw_dir: Path, start: str, end: str) -> list[Path]:
             raise SchemaError(f"two files for {key}: {by_date[key]}, {path}")
         by_date[key] = path
     if not by_date:
-        raise SchemaError(f"no Kyoto day files for {start}..{end} in {raw_dir}")
+        raise SchemaError(
+            f"no Kyoto day files for {start}..{end} in {raw_dir}"
+        )
     return [by_date[k] for k in sorted(by_date)]
 
 

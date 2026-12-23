@@ -33,3 +33,6 @@ essay/build/
 
 # local env
 .env
+
+# Claude Code local state
+.claude/

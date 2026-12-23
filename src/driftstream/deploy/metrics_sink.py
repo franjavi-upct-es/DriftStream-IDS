@@ -127,7 +127,9 @@ class MetricsSink(BaseService):
         """Atomically write ``progress.json``."""
         self.out_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.out_dir / f".progress.{os.getpid()}.tmp"
-        tmp.write_text(json.dumps({"scored": self.scored, "final": self.final}))
+        tmp.write_text(
+            json.dumps({"scored": self.scored, "final": self.final})
+        )
         os.replace(tmp, self.out_dir / "progress.json")
         self._last_progress = time.monotonic()
 

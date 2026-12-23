@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -82,17 +83,23 @@ def test_preprocess_includes_tables_with_caption(tmp_path: Path) -> None:
     assert "![A caption here](results/figures/fig.pdf)" in text
 
 
-def test_strict_build_refuses_pending(tmp_path: Path) -> None:
+def test_strict_build_refuses_pending(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     (tmp_path / "essay").mkdir()
     (tmp_path / "essay" / "essay.md").write_text(SOURCE)
-    with pytest.raises(RuntimeError, match="strict build refused"):
-        essay.build(tmp_path, strict=True)
+    out = tmp_path / "build"
+    monkeypatch.setattr(shutil, "which", lambda _executable: None)
+    with pytest.raises(RuntimeError, match="strict build refused") as err:
+        essay.build(tmp_path, strict=True, out_dir=out)
+    assert "results/tables/tab.md" in str(err.value)
+    assert "results/figures/fig.pdf" in str(err.value)
+    assert not out.exists()
 
 
 def test_repository_essay_is_consistent() -> None:
     # Every citation key used in the essay exists in refs.bib.
-    import re  # noqa: PLC0415
-
     text = (REPO / "essay" / "essay.md").read_text(encoding="utf-8")
     bib = (REPO / "essay" / "refs.bib").read_text(encoding="utf-8")
     keys = set(re.findall(r"@(\w+)\{(\w+),", bib))
@@ -111,5 +118,6 @@ def test_repository_essay_is_consistent() -> None:
 def test_draft_pdf_builds(tmp_path: Path) -> None:
     rep = essay.build(REPO, out_dir=tmp_path)
     assert rep.output is not None and rep.output.is_file()
+    assert rep.output.read_bytes().startswith(b"%PDF-")
     if rep.pages is not None:
-        assert rep.pages <= 9
+        assert 1 <= rep.pages <= 9

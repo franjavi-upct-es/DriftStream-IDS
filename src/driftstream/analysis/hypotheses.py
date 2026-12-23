@@ -78,7 +78,9 @@ def _det_model(
     """OLS ``tau_det ~ D + 1/(rho B)`` on detected onsets of one arm kind."""
     if onsets.empty:
         return {"n_onsets": 0, "available": False}
-    sub = onsets[(onsets["detector"] == detector) & ~onsets["oracle_reference"]]
+    sub = onsets[
+        (onsets["detector"] == detector) & ~onsets["oracle_reference"]
+    ]
     det = sub[sub["detected"]]
     out: dict[str, Any] = {
         "available": True,
@@ -326,7 +328,9 @@ def _burst(runs: pd.DataFrame) -> dict[str, Any]:
         c_slope = False
     else:
         data = pair.assign(
-            cluster=_cell_id(pair, ("bucket_capacity", "burst_factor", "delay"))
+            cluster=_cell_id(
+                pair, ("bucket_capacity", "burst_factor", "delay")
+            )
         )
         fit = stats.ols(data, "gain ~ delay", cluster="cluster")
         out["tost"] = stats.tost_slope(fit, "delay", margin)
@@ -410,7 +414,9 @@ def _h5(
     out: dict[str, Any] = {"exploratory": True}
     if not e1.empty:
         sub = e1[
-            e1["policy"].isin(_RETRAIN) & e1["has_oracle"] & ~e1["rec_censored"]
+            e1["policy"].isin(_RETRAIN)
+            & e1["has_oracle"]
+            & ~e1["rec_censored"]
         ]
         # Implied labels at recovery: (tau_rec - D)^+ · Bλ + C (theory §5).
         implied = (sub["tau_rec"] - sub["delay"]).clip(lower=0) * sub[

@@ -11,7 +11,8 @@ draft) and LaTeX (``booktabs``, no external packages beyond it).
   CI over seeds and the number of runs;
 * **tab3** stream testbed throughput and latency (E6), from the aggregated
   ``e6_perf.parquet`` (moved here from ``deploy.experiment``);
-* **tab4** the pre-registered decisions of H1-H4 (``hypotheses.json``).
+* **tab4** the decisions of H1-H4 under the rules-v1 rules
+  (``hypotheses.json``).
 """
 
 from __future__ import annotations
@@ -53,13 +54,29 @@ def _md(
     head: Sequence[str],
     align: str,
     rows: list[list[str]],
+    *,
+    fit: bool = False,
 ) -> str:
+    # Pandoc wraps a wide pipe table and sizes its columns by the dashes
+    # of this separator row (equal dashes = equal widths). With ``fit``
+    # the dashes follow the widest cell, which keeps short numeric
+    # columns on one line; text tables (tab1) keep equal widths, because
+    # a narrow column cannot break a long single word.
+    seps = []
+    for i, a in enumerate(align.split()):
+        if not fit:
+            seps.append(a)
+            continue
+        width = max(len(head[i]), *(len(r[i]) for r in rows), 3)
+        left, right = a.startswith(":"), a.endswith(":")
+        dashes = "-" * (width - left - right)
+        seps.append((":" if left else "") + dashes + (":" if right else ""))
     lines = [
         f"<!-- {path} -->",
         title,
         "",
         "| " + " | ".join(head) + " |",
-        "|" + "|".join(a for a in align.split()) + "|",
+        "|" + "|".join(seps) + "|",
     ]
     lines += ["| " + " | ".join(r) + " |" for r in rows]
     return "\n".join(lines) + "\n"
@@ -212,7 +229,14 @@ def regret_table(agg: Path) -> tuple[str, str]:
         "Table 2. Regret against the oracle per 1,000 flows by verification "
         "delay D and budget B (mean over arms; CI over seeds)."
     )
-    md = _md(title, path + ".md", head, "--- ---: ---: ---: --- ---:", rows)
+    md = _md(
+        title,
+        path + ".md",
+        head,
+        "--- ---: ---: ---: --- ---:",
+        rows,
+        fit=True,
+    )
     tex = _tex(
         title.removeprefix("Table 2. "),
         "tab:regret",
@@ -272,6 +296,7 @@ def perf_table(frame: pd.DataFrame) -> str:
         _PERF_HEAD,
         "---: ---: --- ---: --- ---: ---",
         _perf_rows(frame),
+        fit=True,
     )
 
 
@@ -306,10 +331,15 @@ def hypotheses_table(agg: Path) -> tuple[str, str]:
             for k, v in crit.items()
         )
         rows.append([h, str(rep[h]["decision"]), text])
-    head = ["Hypothesis", "Decision", "Criteria (pre-registration §2)"]
+    head = ["Hypothesis", "Decision", "Criteria (preregistration.md §2)"]
     path = "results/tables/tab4_hypotheses"
-    title = "Table 4. Pre-registered decisions for H1-H4."
-    md = _md(title, path + ".md", head, "--- --- ---", rows)
+    # The rules were fixed before the analysis but after some runs had
+    # started (tag rules-v1), so the caption must not say "pre-registered".
+    title = (
+        "Table 4. Decisions for H1-H4 under the rules fixed before the "
+        "analysis (tag rules-v1)."
+    )
+    md = _md(title, path + ".md", head, "--- --- ---", rows, fit=True)
     tex = _tex(
         title.removeprefix("Table 4. "),
         "tab:hypotheses",

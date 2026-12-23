@@ -59,11 +59,25 @@ def test_random_share_per_selector(selector: str, rho: float) -> None:
 
 def test_design_factors_come_from_the_config() -> None:
     inp = inputs_from_config(
-        _cfg("oracle.delay.mean_seconds=7200", "oracle.budget=0.05"), STREAM
+        _cfg(
+            "oracle.delay.mean_seconds=7200",
+            "oracle.budget=0.05",
+            "oracle.bucket_capacity=123",
+            "selector.rho=0.25",
+            "policy.m_min=321",
+        ),
+        STREAM,
     )
-    assert (inp.delay, inp.budget, inp.rho) == (7200.0, 0.05, 0.5)
-    assert inp.bucket_capacity == 50.0
-    assert inp.m_min == 500.0
+    assert (inp.delay, inp.budget, inp.rho) == (7200.0, 0.05, 0.25)
+    assert inp.bucket_capacity == 123.0
+    assert inp.m_min == 321.0
+    assert (inp.rate, inp.eps0, inp.eps1, inp.m_a, inp.n_flows) == (
+        10.0,
+        0.05,
+        0.25,
+        500.0,
+        200_000,
+    )
     assert math.isfinite(inp.n_star)  # default detector is ADWIN
 
 

@@ -91,7 +91,9 @@ def family_timeline(df: pd.DataFrame) -> pd.DataFrame:
 def period_keys(df: pd.DataFrame, period: str = "month") -> pd.Series:
     """Calendar period (UTC) of every flow: ``"day"`` or ``"month"``."""
     fmt = {"day": "%Y-%m-%d", "month": "%Y-%m"}[period]
-    keys = pd.to_datetime(df["event_time"], unit="s", utc=True).dt.strftime(fmt)
+    keys = pd.to_datetime(df["event_time"], unit="s", utc=True).dt.strftime(
+        fmt
+    )
     return pd.Series(keys.to_numpy(), index=df.index, name=period)
 
 

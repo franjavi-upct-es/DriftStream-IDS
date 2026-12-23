@@ -1,0 +1,25 @@
+# @package _global_
+# configs/experiment/e5_parity_cic_drift.yaml
+# E5b: streaming parity through a retrain and a promotion. The E5 slices
+# raised no alarm and promoted no model, so they only showed parity for a
+# frozen model. This slice (Wednesday 12:00-15:00 UTC, 09:00-12:00 local)
+# holds the DoS Slowloris, Slowhttptest and Hulk onsets; with D = 60 s and
+# B = 5 % the ADWIN arm (on_detect_sup) collects m_min labels after an
+# alarm and promotes a retrained model inside the slice. Run with
+#   driftstream stream run experiment=e5_parity_cic_drift --transport kafka,memory
+experiment: e5_parity_cic_drift
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: arf
+    - override /detector: adwin
+slice: { start: "2017-07-05T12:00:00Z", end: "2017-07-05T15:00:00Z" }
+oracle:
+    budget: 0.05
+    delay:
+        mean_seconds: 60
+evaluation:
+    sample_every: 250
+stream:
+    partitions: 1
+    replay_speed: 60
+triggers_seconds: [1, 5]

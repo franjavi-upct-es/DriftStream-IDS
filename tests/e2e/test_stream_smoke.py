@@ -16,33 +16,25 @@ import json
 import shutil
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from driftstream.cli import _compose
 from driftstream.deploy.experiment import run_stream
+from driftstream.deploy.kafka_io import wait_for_broker
 from driftstream.deploy.metrics_sink import read_topic
 from driftstream.deploy.parity import compare, evaluate_stream, write_parity
 from driftstream.simulate.runner import run_config
 
 pytestmark = [pytest.mark.stream, pytest.mark.slow]
 
-CONFIGS = Path(__file__).resolve().parents[2] / "configs"
-
-
-def _broker_up(bootstrap: str) -> bool:
-    try:
-        from driftstream.deploy.kafka_io import wait_for_broker  # noqa: PLC0415
-
-        wait_for_broker(bootstrap, timeout=5)
-    except Exception:
-        return False
-    return True
-
 
 @pytest.fixture(scope="module")
-def cfg() -> dict[str, object]:
+def cfg(config_dir: Path) -> dict[str, object]:
+    pytest.importorskip("confluent_kafka")
     out = _compose(
-        CONFIGS,
+        config_dir,
         "config",
         [
             "dataset=synth_gaussian",
@@ -63,8 +55,12 @@ def cfg() -> dict[str, object]:
     )
     st = out["stream"]
     assert isinstance(st, dict)
-    if not _broker_up(str(st["bootstrap_servers"])):
-        pytest.skip("Kafka is not running (make stream-up)")
+    try:
+        wait_for_broker(str(st["bootstrap_servers"]), timeout=5)
+    except RuntimeError as err:
+        if "not reachable" not in str(err):
+            raise
+        pytest.skip(f"Kafka is unavailable (make stream-up): {err}")
     return out
 
 
@@ -73,7 +69,9 @@ def sim_dir(
     cfg: dict[str, object], tmp_path_factory: pytest.TempPathFactory
 ) -> Path:
     sim = dict(cfg, output_root=str(tmp_path_factory.mktemp("sim")))
-    return run_config(sim).run_dir
+    result = run_config(sim)
+    assert result.status == "done"
+    return result.run_dir
 
 
 @pytest.mark.parametrize("scorer", ["python", "spark"])
@@ -84,19 +82,38 @@ def test_thousand_flows_end_to_end(
         pytest.importorskip("pyspark")
         if shutil.which("java") is None:
             pytest.skip("Spark local mode needs a Java runtime")
-    st = dict(cfg["stream"], scorer=scorer)  # type: ignore[call-overload]
+    stream = cfg["stream"]
+    assert isinstance(stream, dict)
+    st = dict(stream, scorer=scorer)
     run_cfg = dict(cfg, stream=st)
     out = run_stream(run_cfg, 0, tmp_path / scorer, "kafka")
     assert out.n_flows == 1000
     assert out.scored == 1000
     scored = read_topic(out.run_dir, "flows.scored")
-    assert scored["flow_id"].is_unique
+    expected = pd.read_parquet(sim_dir / "predictions.parquet")
+    keys = ["flow_id", "event_time"]
+    pd.testing.assert_frame_equal(
+        scored.sort_values("flow_id")[keys].reset_index(drop=True),
+        expected.sort_values("flow_id")[keys].reset_index(drop=True),
+        check_exact=True,
+    )
+    assert scored["score"].between(0.0, 1.0).all()
+    np.testing.assert_array_equal(scored["pred"], scored["score"] >= 0.5)
     stats = json.loads((out.run_dir / "stream_stats.json").read_text())
     summary = json.loads((sim_dir / "summary.json").read_text())
     assert stats["selector"]["labels_spent"] == summary["labels_spent"]
     assert stats["label-oracle"]["unknown_requests"] == 0
+    delayed = read_topic(out.run_dir, "labels.delayed")
+    labels = delayed.loc[delayed["type"] == "label"]
+    assert len(labels) == stats["label-oracle"]["labels_released"] > 0
+    assert labels["flow_id"].is_unique
+    np.testing.assert_allclose(
+        labels["release_time"] - labels["event_time"], 5.0, rtol=0, atol=1e-10
+    )
     frames = evaluate_stream(run_cfg, 0, out.run_dir)
     parity = compare(frames, sim_dir)
-    write_parity(out.run_dir / "parity.json", parity)
+    parity_path = out.run_dir / "parity.json"
+    write_parity(parity_path, parity)
     assert parity["flows_compared"] == 1000
     assert parity["pred_disagreement"] < 0.2
+    assert json.loads(parity_path.read_text())["flows_compared"] == 1000

@@ -46,6 +46,20 @@ def test_label_guard_resets_after_exception() -> None:
     assert not labels_allowed()
 
 
+def test_nested_label_scope_restores_the_outer_reader() -> None:
+    flow = Flow(1, 0.0, {}, 1, "ATTACK")
+    with allow_labels("evaluator"):
+        with (
+            pytest.raises(RuntimeError, match="nested"),
+            allow_labels("oracle"),
+        ):
+            assert flow.y == 1
+            raise RuntimeError("nested")
+        assert flow.family == "ATTACK"
+    with pytest.raises(LabelLeakError):
+        _ = flow.family
+
+
 # ---------------------------------------------------------------- registry
 def test_registry_requires_increasing_versions() -> None:
     reg = InMemoryRegistry()

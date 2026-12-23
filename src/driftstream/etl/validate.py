@@ -130,7 +130,9 @@ def validate_dataset(  # noqa: PLR0915 (a flat list of checks)
             report.passed.append(name)
 
     def files() -> str | None:
-        missing = [f for f in REQUIRED_FILES if not (dataset_dir / f).is_file()]
+        missing = [
+            f for f in REQUIRED_FILES if not (dataset_dir / f).is_file()
+        ]
         return f"missing side files {missing}" if missing else None
 
     def schema() -> str | None:
@@ -211,7 +213,9 @@ def validate_dataset(  # noqa: PLR0915 (a flat list of checks)
         wrong = [
             f for f, e in fams.items() if e.get("on_expected_day") is False
         ]
-        return f"families not on their expected day: {wrong}" if wrong else None
+        return (
+            f"families not on their expected day: {wrong}" if wrong else None
+        )
 
     def checksums() -> str | None:
         listing = dataset_dir / "CHECKSUMS.sha256"

@@ -1,0 +1,14 @@
+# .prettierrc.yaml
+# Prettier formats only Markdown in this repository (.prettierignore) and
+# only its prose: lines are wrapped at 80 columns. YAML is never touched:
+# YAML files are ignored, fenced code blocks are kept verbatim, and the
+# metadata block of essay/essay.md sits between prettier-ignore comments
+# (it does not start the file, so Prettier would read it as text).
+# Prettier parses CommonMark, not Pandoc Markdown, so two more essay
+# paragraphs are protected the same way: one with $n^*$ (two `*` read as
+# emphasis) and one whose <!-- src: --> comments start lines (read as
+# HTML blocks that split the paragraph).
+printWidth: 80
+proseWrap: always
+tabWidth: 4 # nested lists; the same as the editor's --tab-width 4
+embeddedLanguageFormatting: "off"

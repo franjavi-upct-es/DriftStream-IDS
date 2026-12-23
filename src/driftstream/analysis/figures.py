@@ -182,7 +182,9 @@ def fig1_theory(agg: Path, out: Path) -> list[Path]:
     _logfmt(a)
     a.set_xlabel("predicted τ_det (s)")
     a.set_ylabel("observed τ_det (s)")
-    a.set_title(f"(a) supervised detection, ADWIN (n = {len(sup)})", loc="left")
+    a.set_title(
+        f"(a) supervised detection, ADWIN (n = {len(sup)})", loc="left"
+    )
     unc = frame[~frame["rec_censored"]]
     unc = unc[(unc["pred_tau_rec"] > 0) & (unc["tau_rec"] > 0)]
     for i, (pol, label) in enumerate(
@@ -222,7 +224,14 @@ def _heat(ax: Any, fig: Any, sub: pd.DataFrame, title: str, unit: str) -> None:
     from matplotlib.colors import LinearSegmentedColormap  # noqa: PLC0415
 
     cmap = LinearSegmentedColormap.from_list("seq_blue", list(SEQ))
-    grid = sub.pivot_table(
+    # Mean over arms per seed, then over seeds: the same estimate as
+    # tab2 (tables.regret_table), so the heatmap and the table agree.
+    per_seed = (
+        sub.groupby(["budget", "delay", "seed"])["regret_1000"]
+        .mean()
+        .reset_index()
+    )
+    grid = per_seed.pivot_table(
         index="budget", columns="delay", values="regret_1000", aggfunc="mean"
     ).sort_index(ascending=False)
     vals = grid.to_numpy(float)
@@ -324,6 +333,44 @@ def _pick(runs: pd.DataFrame, spec: dict[str, Any]) -> pd.Series | None:
     return None if sub.empty else sub.iloc[0]
 
 
+def _onset_labels(
+    ax: Any,
+    xs: list[tuple[float, str]],
+    gap: float = 0.05,
+    right_from: float = 0.8,
+) -> None:
+    """Name the onsets above the axes without overlap.
+
+    Onsets closer than ``gap`` (a share of the x range) share one label,
+    their names stacked in time order; a group starting beyond
+    ``right_from`` of the x range is right-aligned so that it stays
+    inside the figure.
+    """
+    if not xs:
+        return
+    lo, hi = ax.get_xlim()
+    span = (hi - lo) or 1.0
+    groups: list[list[tuple[float, str]]] = [[xs[0]]]
+    for x, name in xs[1:]:
+        if (x - groups[-1][-1][0]) / span < gap:
+            groups[-1].append((x, name))
+        else:
+            groups.append([(x, name)])
+    for g in groups:
+        right = (g[0][0] - lo) / span > right_from
+        ax.text(
+            g[-1][0] if right else g[0][0],
+            1.02,
+            "\n".join(name for _, name in reversed(g)),
+            fontsize=6,
+            color=INK2,
+            va="bottom",
+            ha="right" if right else "left",
+            linespacing=1.1,
+            transform=ax.get_xaxis_transform(),
+        )
+
+
 def fig3_timeline(agg: Path, out: Path) -> list[Path]:
     """CIC recovery timeline: oracle, a headline ODS run and static."""
     import matplotlib.pyplot as plt  # noqa: PLC0415
@@ -359,37 +406,23 @@ def fig3_timeline(agg: Path, out: Path) -> list[Path]:
         raise FileNotFoundError("no E1 run matches the fig3 selection")
     start = float(picks[0][1]["stream_start"])
     fig, ax = plt.subplots(figsize=(WIDTH, 2.6))
+    # The legend names the lines; end-of-line labels collided where two
+    # runs end at the same value, so there are none.
     for i, (name, r) in enumerate(picks):
         s = series[series["run_dir"] == r["run_dir"]].sort_values("t")
         x = (s["t"] - start) / DAY
         ax.plot(x, s["macro_f1"], color=SERIES[i], ls=LINES[i], label=name)
-        if len(s):
-            ax.text(
-                float(x.iloc[-1]),
-                float(s["macro_f1"].iloc[-1]),
-                f" {name.split(' ')[0]}",
-                color=INK,
-                fontsize=7,
-                va="center",
-            )
     head = picks[1][1] if len(picks) > 1 else picks[0][1]
     ons = (
         onsets[onsets["run_dir"] == head["run_dir"]] if len(onsets) else onsets
     )
-    for _, o in ons.iterrows():
-        xo = (float(o["onset_t0"]) - start) / DAY
+    xs = sorted(
+        ((float(o["onset_t0"]) - start) / DAY, str(o["onset"]))
+        for _, o in ons.iterrows()
+    )
+    for xo, _ in xs:
         ax.axvline(xo, color=AXIS, lw=0.6, zorder=0)
-        ax.text(
-            xo,
-            1.02,
-            str(o["onset"]),
-            rotation=45,
-            fontsize=6,
-            color=INK2,
-            va="bottom",
-            ha="left",
-            transform=ax.get_xaxis_transform(),
-        )
+    _onset_labels(ax, xs)
     ax.set_xlabel("days since the start of the streaming phase")
     ax.set_ylabel("windowed macro-F1")
     # No title: the essay caption names the dataset and seed; the space

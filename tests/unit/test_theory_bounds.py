@@ -16,6 +16,7 @@ from driftstream.theory.bounds import (
     label_rate,
     predict,
     recovery_floor,
+    recovery_floor_two_tier,
     regret,
     regret_per_1000,
     tau_det_sup,
@@ -56,7 +57,9 @@ def test_ks_critical_value_hand_value() -> None:
 
 def test_ks_post_fraction_and_undetectable_drift() -> None:
     crit = ks_critical_value(0.001, 5000, 1000)
-    assert ks_post_fraction(0.5, 0.001, 5000, 1000) == pytest.approx(crit / 0.5)
+    assert ks_post_fraction(0.5, 0.001, 5000, 1000) == pytest.approx(
+        crit / 0.5
+    )
     assert math.isinf(ks_post_fraction(0.0, 0.001, 5000, 1000))  # SEA
     assert math.isinf(ks_post_fraction(0.01, 0.001, 5000, 1000))
 
@@ -99,6 +102,21 @@ def test_recovery_floor_hand_value_and_capacity() -> None:
     assert recovery_floor(1800, 500, 0.01, LAM) == pytest.approx(6800)
     assert recovery_floor(1800, 500, 0.01, LAM, 50) == pytest.approx(6300)
     assert recovery_floor(0, 500, 1.0, LAM) == pytest.approx(50)  # B = 1
+
+
+@pytest.mark.parametrize(
+    ("m", "expected"),
+    [
+        pytest.param(30, 60, id="fast-lane-only"),
+        pytest.param(50, 100, id="exactly-at-slow-lane"),
+        pytest.param(90, 120, id="both-lanes"),
+    ],
+)
+def test_two_tier_floor_matches_hand_computation(
+    m: int, expected: int
+) -> None:
+    # Total rate is two labels/sec, of which 0.5 go to the fast lane.
+    assert recovery_floor_two_tier(20, 100, 0.25, m, 0.2, 10, 10) == expected
 
 
 def test_on_detect_origins() -> None:

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from hydra import compose, initialize_config_dir
 from hydra.core.global_hydra import GlobalHydra
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 
 pytestmark = pytest.mark.unit
 
@@ -61,6 +61,10 @@ def test_root_config_composes_with_documented_defaults() -> None:
 def test_every_group_option_composes(group: str, option: str) -> None:
     cfg = compose(config_name="config", overrides=[f"{group}={option}"])
     assert isinstance(cfg[group], DictConfig)
+    assert OmegaConf.missing_keys(cfg[group]) == set()
+    assert OmegaConf.to_container(
+        cfg[group], resolve=True, throw_on_missing=True
+    )
 
 
 @pytest.mark.parametrize("name", _experiments())
@@ -69,16 +73,24 @@ def test_every_experiment_composes_and_names_itself(name: str) -> None:
     assert cfg.experiment == name
 
 
-def test_every_experiment_has_a_card(repo_root: Path) -> None:
-    cards = repo_root / "docs" / "experiment_cards"
-    for name in _experiments():
-        card = cards / f"{name.split('_')[0]}.md"
-        assert card.is_file(), f"missing experiment card for {name}"
+@pytest.mark.parametrize(
+    "family", sorted({name.split("_")[0] for name in _experiments()})
+)
+def test_every_experiment_family_has_a_card(
+    repo_root: Path, family: str
+) -> None:
+    card = repo_root / "docs" / "experiment_cards" / f"{family}.md"
+    assert card.is_file(), (
+        f"missing experiment card at {card.relative_to(repo_root)}"
+    )
+    assert card.read_text(encoding="utf-8").strip()
 
 
 def test_e0_declares_the_sensitivity_plan() -> None:
     """Base cell of preregistration §8 (levels are given in the Makefile)."""
-    cfg = compose(config_name="config", overrides=["experiment=e0_sensitivity"])
+    cfg = compose(
+        config_name="config", overrides=["experiment=e0_sensitivity"]
+    )
     assert cfg.oracle.budget == 0.01
     assert cfg.selector.rho == 0.5
     assert cfg.dataset.target_delta_eps == 0.2

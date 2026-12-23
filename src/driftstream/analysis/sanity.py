@@ -61,11 +61,12 @@ def _beats_oracle(sub: pd.DataFrame, col: str, tol: float) -> dict[str, Any]:
 def _oracle(runs: pd.DataFrame, tol: float) -> dict[str, Any]:
     refs = runs[runs["oracle_reference"]]
     sub = runs[~runs["oracle_reference"]]
-    if "has_oracle_within" in sub:
+    if {"has_oracle_within", "regret_1000_within"} <= set(sub.columns):
         has_own = sub["has_oracle_within"].astype(bool)
+        out = _beats_oracle(sub[has_own], "regret_1000_within", tol)
     else:  # aggregated before within-class references existed
         has_own = pd.Series(False, index=sub.index)
-    out = _beats_oracle(sub[has_own], "regret_1000_within", tol)
+        out = _beats_oracle(sub.iloc[:0], "regret_1000", tol)
     out["oracle_learners"] = sorted(str(x) for x in refs["learner"].unique())
     out["other_learners"] = _beats_oracle(
         sub[~has_own & sub["has_oracle"]], "regret_1000", tol
@@ -74,7 +75,9 @@ def _oracle(runs: pd.DataFrame, tol: float) -> dict[str, Any]:
     return out
 
 
-def _static(runs: pd.DataFrame, tol: float, max_share: float) -> dict[str, Any]:
+def _static(
+    runs: pd.DataFrame, tol: float, max_share: float
+) -> dict[str, Any]:
     static = runs[runs["learner"] == "static"]
     if static.empty:
         return {"n": 0, "ok": None, "note": "no static reference"}
@@ -94,7 +97,9 @@ def _static(runs: pd.DataFrame, tol: float, max_share: float) -> dict[str, Any]:
         "n_worse_than_static": len(bad),
         "share_worse_than_static": share,
         "max_share_worse": max_share,
-        "runs": bad[["run_dir", "regret_1000", "learner", "policy", "detector"]]
+        "runs": bad[
+            ["run_dir", "regret_1000", "learner", "policy", "detector"]
+        ]
         .head(_LIST_MAX)
         .to_dict("records"),
         "ok": share <= max_share,

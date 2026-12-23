@@ -8,6 +8,8 @@ slice plus a lazy, time-ordered ``Flow`` iterator for the simulator.
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +31,7 @@ __all__ = [
     "load_frame",
     "load_stream",
     "partition_files",
+    "release_unused_memory",
 ]
 
 FLOWS_DIR = "flows.parquet"
@@ -53,23 +56,51 @@ def partition_files(dataset_dir: Path) -> list[Path]:
     return files
 
 
+def release_unused_memory() -> None:
+    """Return freed heap memory to the operating system (best effort).
+
+    PyArrow's allocator and glibc keep freed blocks for reuse, so a
+    process that has loaded and dropped a large table stays at its peak
+    RSS. One CIC worker held about 1.7 GB that way, which 16 sweep
+    workers cannot afford. Where ``malloc_trim`` is unavailable (not
+    glibc), only the Arrow pool is released.
+    """
+    pa.default_memory_pool().release_unused()
+    with contextlib.suppress(OSError, AttributeError):
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+
+
 def load_frame(
-    dataset_dir: Path, columns: Sequence[str] | None = None
+    dataset_dir: Path,
+    columns: Sequence[str] | None = None,
+    *,
+    keep: Callable[[NDArray[np.int64]], NDArray[np.bool_]] | None = None,
 ) -> pd.DataFrame:
     """Load a processed dataset as one time-ordered frame.
 
     Args:
         dataset_dir: ``data/processed/<dataset>``.
-        columns: Optional subset of columns.
+        columns: Optional subset of columns (with ``keep``: must include
+            ``flow_id``).
+        keep: Optional ``flow_id`` → keep mask, applied to each part
+            before the parts are joined, so the unsampled table is never
+            in memory at once. The mask is per key, so the rows and
+            their order are those of filtering the whole frame.
 
     Returns:
         The concatenated partitions, in time order.
     """
     cols = list(columns) if columns is not None else None
-    tables = [
-        pq.read_table(p, columns=cols) for p in partition_files(dataset_dir)
-    ]
+    tables = []
+    for path in partition_files(dataset_dir):
+        table = pq.read_table(path, columns=cols)
+        if keep is not None:
+            ids = table.column("flow_id").to_numpy()
+            table = table.filter(pa.array(keep(ids)))
+        tables.append(table)
     frame: pd.DataFrame = pa.concat_tables(tables).to_pandas()
+    del tables
+    release_unused_memory()
     return frame
 
 
@@ -165,17 +196,14 @@ def load_stream(
     """
     cols = [*numeric, *categorical]
     frame = load_frame(
-        dataset_dir, ["flow_id", "event_time", "y", "family", *cols]
+        dataset_dir, ["flow_id", "event_time", "y", "family", *cols], keep=keep
     )
-    if keep is not None:
-        frame = frame.loc[keep(frame["flow_id"].to_numpy())].reset_index(
-            drop=True
-        )
     warm = warmup_mask_fn(frame["event_time"].to_numpy())
     warm_df, stream_df = (
         frame.loc[warm],
         frame.loc[~warm].reset_index(drop=True),
     )
+    del frame  # both halves are copies; free the whole before the dicts
     extra: dict[str, Any] = {}
     if transform is not None:
         warm_df, stream_df, new_onsets, extra = transform(warm_df, stream_df)

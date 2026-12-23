@@ -81,13 +81,21 @@ def test_zero_window_reproduces_the_simulator(
     )
     out = run_memory(cfg, seed, tmp_path, window=0.0)
     scored = read_topic(tmp_path, "flows.scored")
-    m = sim.merge(scored, on="flow_id", suffixes=("_sim", "_st"))
-    assert len(m) == len(sim) == out.scored
+    m = sim.merge(
+        scored, on="flow_id", suffixes=("_sim", "_st"), validate="1:1"
+    )
+    assert len(m) == len(sim) == len(scored) == out.n_flows == out.scored
+    np.testing.assert_array_equal(m["event_time_sim"], m["event_time_st"])
     np.testing.assert_array_equal(m["pred_sim"], m["pred_st"])
-    np.testing.assert_allclose(m["score_sim"], m["score_st"], atol=1e-12)
-    np.testing.assert_array_equal(m["model_version_sim"], m["model_version_st"])
+    np.testing.assert_allclose(
+        m["score_sim"], m["score_st"], rtol=0, atol=1e-12
+    )
+    np.testing.assert_array_equal(
+        m["model_version_sim"], m["model_version_st"]
+    )
     stats = json.loads((tmp_path / "stream_stats.json").read_text())
     assert stats["labels_spent"] == res.labels_spent
+    assert stats["labels_released"] == res.labels_released
     assert stats["alarms"] == len(res.alarms)
     assert stats["promotions"] == res.promotions
     assert stats["gate_decisions"] == res.gate_decisions

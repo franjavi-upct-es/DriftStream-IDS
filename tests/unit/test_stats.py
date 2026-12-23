@@ -22,6 +22,8 @@ def test_cluster_ols_recovers_slope() -> None:
     frame = pd.DataFrame({"y": y, "x": x, "cfg": cfg})
     fit = stats.ols(frame, "y ~ x", cluster="cfg")
     c = stats.coef(fit, "x")
+    assert fit.cov_type == "cluster"
+    np.testing.assert_array_equal(fit.cov_kwds["groups"], cfg)
     assert c["ci_low"] < 1.0 < c["ci_high"]
     assert c["p_value"] < 1e-6
 
@@ -31,8 +33,16 @@ def test_tost_flat_slope_is_equivalent() -> None:
     frame = pd.DataFrame({"x": np.linspace(0, 1, 200)})
     frame["y"] = rng.normal(0, 0.01, 200)
     fit = stats.ols(frame, "y ~ x")
-    assert stats.tost_slope(fit, "x", 0.05)["equivalent"]
-    assert not stats.tost_slope(fit, "x", 1e-6)["equivalent"]
+    wide = stats.tost_slope(fit, "x", 0.05)
+    assert wide["equivalent"]
+    assert wide["ci_level"] == pytest.approx(0.90)
+    assert -0.05 < wide["ci_low"] < wide["ci_high"] < 0.05
+    narrow = stats.tost_slope(fit, "x", 1e-6)
+    assert not narrow["equivalent"]
+    assert (narrow["ci_low"], narrow["ci_high"]) == (
+        wide["ci_low"],
+        wide["ci_high"],
+    )
 
 
 def test_one_sided_p() -> None:
@@ -60,9 +70,13 @@ def test_friedman_wilcoxon_detects_ordering() -> None:
         for s in range(10)
         for arm, base in (("a", 0.0), ("b", 1.0), ("c", 2.0))
     ]
+    rows.append({"seed": 10, "arm": "a", "v": 1e9})
     out = stats.friedman_wilcoxon(
         pd.DataFrame(rows), block=["seed"], treatment="arm", value="v"
     )
+    assert out["n_blocks"] == 10
+    assert out["arms"] == ["a", "b", "c"]
+    assert len(out["pairs"]) == 3
     assert out["friedman"]["p_value"] < 0.01
     pair = next(p for p in out["pairs"] if (p["a"], p["b"]) == ("a", "c"))
     assert pair["cliffs_delta"] == -1.0
@@ -81,6 +95,10 @@ def test_km_median_with_censoring() -> None:
     out = stats.km_median([1, 2, 3, 4, 10], [True, True, True, True, False])
     assert out["median"] == 3.0
     assert out["n_censored"] == 1
+    # Early censorship changes the risk set before the second event.
+    early = stats.km_median([1, 2, 3, 4, 5], [False, True, False, True, True])
+    assert early["median"] == 4.0
+    assert early["n_censored"] == 2
     assert math.isinf(
         float(stats.km_median([5, 5, 5], [False, False, True])["median"])
     )

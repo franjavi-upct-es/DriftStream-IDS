@@ -1,0 +1,1713 @@
+{
+  "H6": {
+    "available": true,
+    "n_runs": 800,
+    "n_excluded_no_gap": 0,
+    "n_used": 800,
+    "bound": {
+      "share_within": 1.0,
+      "tol": 0.05,
+      "required": 0.95,
+      "n_violations": 0,
+      "violations": []
+    },
+    "crossover": {
+      "n": 360,
+      "estimate": 2.29600510926594e-05,
+      "ci_low": 9.528165025093418e-06,
+      "ci_high": 3.639193716022538e-05,
+      "p_value": 0.004928626838861327,
+      "margin": 0.1,
+      "ci_level": 0.9,
+      "equivalent": true
+    },
+    "shape": {
+      "n_cells": 160,
+      "spearman_rho": -0.9535895802511348,
+      "p_one_sided": 1.4445079227519842e-84
+    },
+    "g_by_cell": [
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.44268774703557306,
+        "g": 0.4206246575736815
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.44268774703557306,
+        "g": 0.4206246575736815
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.11067193675889327,
+        "g": 0.8573655464368354
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.11067193675889327,
+        "g": 0.8573655464368354
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.942687747035573,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.942687747035573,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.6106719367588933,
+        "g": 0.3267729274850355
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.6106719367588933,
+        "g": 0.3267729274850355
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 3.4426877470355732,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 3.4426877470355732,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 3.1106719367588935,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 3.1106719367588935,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 12.442687747035574,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 12.442687747035574,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 12.110671936758894,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 12.110671936758894,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 48.44268774703558,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 48.44268774703558,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 48.11067193675889,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 48.11067193675889,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.12347184582956941,
+        "g": 0.8216398056418613
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.12347184582956941,
+        "g": 0.8216398056418613
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.030867961457392352,
+        "g": 0.9666137467279681
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.030867961457392352,
+        "g": 0.9619121584462516
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.29013851249623607,
+        "g": 0.645337911207587
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.29013851249623607,
+        "g": 0.645337911207587
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.197534628124059,
+        "g": 0.7956064721701391
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.197534628124059,
+        "g": 0.7940885264907095
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 1.1234718458295694,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 1.1234718458295694,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 1.0308679614573923,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 1.0308679614573923,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 4.123471845829569,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 4.123471845829569,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 4.030867961457392,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 4.030867961457392,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 16.123471845829567,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 16.123471845829567,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 16.030867961457393,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 16.030867961457393,
+        "g": 0.0
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.034626933961686375,
+        "g": 0.9503602951538591
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.034626933961686375,
+        "g": 0.9488319159744666
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.008656733490421594,
+        "g": 0.9903105942622104
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.008656733490421594,
+        "g": 0.9851612923914743
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.07629360062835304,
+        "g": 0.9073176067887984
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.07629360062835304,
+        "g": 0.906847601881015
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.05032340015708826,
+        "g": 0.9477036138981297
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.05032340015708826,
+        "g": 0.9496540542881936
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.28462693396168637,
+        "g": 0.6956599305980739
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.28462693396168637,
+        "g": 0.6945790329048904
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.2586567334904216,
+        "g": 0.7336850382260224
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.2586567334904216,
+        "g": 0.733810137956186
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 1.0346269339616865,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 1.0346269339616865,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 1.0086567334904217,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 1.0086567334904217,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 4.034626933961687,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 4.034626933961687,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 4.0086567334904215,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 4.0086567334904215,
+        "g": 2.3239600278875203e-05
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.00975619053125012,
+        "g": 0.9814282250319153
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.00975619053125012,
+        "g": 0.9846034990268218
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.00243904763281253,
+        "g": 0.9909349043135498
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.00243904763281253,
+        "g": 0.9912658111633806
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.020172857197916786,
+        "g": 0.9709205348874507
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.020172857197916786,
+        "g": 0.9686491092604129
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.012855714299479196,
+        "g": 0.9790237854307069
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.012855714299479196,
+        "g": 0.9805143079239864
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.07225619053125013,
+        "g": 0.9190503251419704
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.07225619053125013,
+        "g": 0.9221149899968
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.06493904763281252,
+        "g": 0.9271335201691491
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.06493904763281252,
+        "g": 0.931141366778031
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.2597561905312501,
+        "g": 0.7299959678320153
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.2597561905312501,
+        "g": 0.7312242388701548
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.25243904763281255,
+        "g": 0.7364863081512719
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.25243904763281255,
+        "g": 0.7387029387661792
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 1.0097561905312502,
+        "g": 0.00016316352932820765
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 1.0097561905312502,
+        "g": 0.00016316352932820765
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 1.0024390476328127,
+        "g": 0.00016316352932820765
+      },
+      {
+        "injected_family": "DoS Hulk",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 1.0024390476328127,
+        "g": 0.00016316352932820765
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.44268774703557306,
+        "g": 0.40787723948298427
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.44268774703557306,
+        "g": 0.40787723948298427
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.11067193675889327,
+        "g": 0.8438778940282358
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.11067193675889327,
+        "g": 0.8438778940282358
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.942687747035573,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.942687747035573,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.6106719367588933,
+        "g": 0.30301964117871594
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.6106719367588933,
+        "g": 0.30301964117871594
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 3.4426877470355732,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 3.4426877470355732,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 3.1106719367588935,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 3.1106719367588935,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 12.442687747035574,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 12.442687747035574,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 12.110671936758894,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 12.110671936758894,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 48.44268774703558,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 48.44268774703558,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 48.11067193675889,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 600.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 48.11067193675889,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.12347184582956941,
+        "g": 0.8031126404228468
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.12347184582956941,
+        "g": 0.8031126404228468
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.030867961457392352,
+        "g": 0.9617253455367429
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.030867961457392352,
+        "g": 0.9616472767860295
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.29013851249623607,
+        "g": 0.6308803150251292
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.29013851249623607,
+        "g": 0.6308803150251292
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.197534628124059,
+        "g": 0.7864073882199831
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.197534628124059,
+        "g": 0.7889745667138615
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 1.1234718458295694,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 1.1234718458295694,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 1.0308679614573923,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 1.0308679614573923,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 4.123471845829569,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 4.123471845829569,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 4.030867961457392,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 4.030867961457392,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 16.123471845829567,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 16.123471845829567,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 16.030867961457393,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 1800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 16.030867961457393,
+        "g": 0.0
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.034626933961686375,
+        "g": 0.9473561266101627
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.034626933961686375,
+        "g": 0.9481309016396825
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.008656733490421594,
+        "g": 0.988085806290492
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.008656733490421594,
+        "g": 0.9879912249405212
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.07629360062835304,
+        "g": 0.9031359531220169
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.07629360062835304,
+        "g": 0.9033739345660312
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.05032340015708826,
+        "g": 0.944247612147587
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.05032340015708826,
+        "g": 0.9421866652027081
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.28462693396168637,
+        "g": 0.6925994237611601
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.28462693396168637,
+        "g": 0.6937016969579192
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.2586567334904216,
+        "g": 0.7295599752524873
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.2586567334904216,
+        "g": 0.7291424123520263
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 1.0346269339616865,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 1.0346269339616865,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 1.0086567334904217,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 1.0086567334904217,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 4.034626933961687,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 4.034626933961687,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 4.0086567334904215,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 7200.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 4.0086567334904215,
+        "g": 2.3207240659085636e-05
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.00975619053125012,
+        "g": 0.9726106468217296
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.00975619053125012,
+        "g": 0.9768002264223057
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.00243904763281253,
+        "g": 0.9933942662523719
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 0.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.00243904763281253,
+        "g": 0.9957377767428147
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.020172857197916786,
+        "g": 0.9614417908273569
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.020172857197916786,
+        "g": 0.9652711982569462
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.012855714299479196,
+        "g": 0.9813719061206824
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 300.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.012855714299479196,
+        "g": 0.9802773151950319
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.07225619053125013,
+        "g": 0.9091027764289035
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.07225619053125013,
+        "g": 0.9119269017786878
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.06493904763281252,
+        "g": 0.9238157238094689
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 1800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.06493904763281252,
+        "g": 0.907536155449271
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 0.2597561905312501,
+        "g": 0.7205049550661833
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 0.2597561905312501,
+        "g": 0.7225824575113604
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 0.25243904763281255,
+        "g": 0.7334000713569964
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 7200.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 0.25243904763281255,
+        "g": 0.7293451460960507
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "continuous",
+        "ratio": 1.0097561905312502,
+        "g": 0.00015722370846373986
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.05,
+        "policy": "on_detect_sup",
+        "ratio": 1.0097561905312502,
+        "g": 0.00015722370846373986
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "continuous",
+        "ratio": 1.0024390476328127,
+        "g": 0.00015722370846373986
+      },
+      {
+        "injected_family": "Portscan",
+        "attack_duration": 28800.0,
+        "delay": 28800.0,
+        "budget": 0.2,
+        "policy": "on_detect_sup",
+        "ratio": 1.0024390476328127,
+        "g": 0.00015722370846373986
+      }
+    ],
+    "criteria": {
+      "1_bound": true,
+      "2_crossover": true,
+      "3_shape": true
+    },
+    "decision": "supported"
+  },
+  "H7": {
+    "available": true,
+    "n_pairs": 20,
+    "gap": {
+      "mean": 185.95710733458483,
+      "p_one_sided": 1.2165234687671006e-11
+    },
+    "recovered": {
+      "mean": 55.09026158482364,
+      "test_stat_mean": -37.888292082468794,
+      "p_one_sided": 0.9984793803438937
+    },
+    "share_recovered": {
+      "n": 20,
+      "estimate": 0.2962525195969092,
+      "ci_low": 0.17107670222182125,
+      "ci_high": 0.4074608680046155
+    },
+    "regret_by_cell": {
+      "D=7200|continuous|phi=0": {
+        "n": 5,
+        "estimate": 272.69033033626454,
+        "ci_low": 244.50852682541253,
+        "ci_high": 324.16905444126076
+      },
+      "D=7200|continuous|phi=0.1": {
+        "n": 5,
+        "estimate": 249.9595543918585,
+        "ci_low": 213.48591707011823,
+        "ci_high": 288.67791390837533
+      },
+      "D=7200|continuous|phi=0.25": {
+        "n": 5,
+        "estimate": 143.84311497546355,
+        "ci_low": 135.21673418305176,
+        "ci_high": 156.865329512894
+      },
+      "D=7200|continuous|phi=0.5": {
+        "n": 5,
+        "estimate": 119.96434311497546,
+        "ci_low": 103.9958617396173,
+        "ci_high": 146.27426637684025
+      },
+      "D=7200|continuous|phi=1": {
+        "n": 5,
+        "estimate": 114.57510127457763,
+        "ci_low": 90.91123406777987,
+        "ci_high": 138.23896848137537
+      },
+      "D=7200|on_detect_sup|phi=0": {
+        "n": 5,
+        "estimate": 284.4898824226855,
+        "ci_low": 252.09842900899122,
+        "ci_high": 329.172473075783
+      },
+      "D=7200|on_detect_sup|phi=0.1": {
+        "n": 5,
+        "estimate": 212.39108948391132,
+        "ci_low": 181.03451898692487,
+        "ci_high": 246.7435250139973
+      },
+      "D=7200|on_detect_sup|phi=0.25": {
+        "n": 5,
+        "estimate": 221.6329068273886,
+        "ci_low": 205.14476336330398,
+        "ci_high": 233.61992556730235
+      },
+      "D=7200|on_detect_sup|phi=0.5": {
+        "n": 5,
+        "estimate": 166.06599314955704,
+        "ci_low": 133.57602015611104,
+        "ci_high": 198.555966143003
+      },
+      "D=7200|on_detect_sup|phi=1": {
+        "n": 5,
+        "estimate": 145.2154859532984,
+        "ci_low": 105.04884892797153,
+        "ci_high": 177.09184863155812
+      },
+      "D=86400|continuous|phi=0": {
+        "n": 5,
+        "estimate": 354.4595198102954,
+        "ci_low": 349.8314264071403,
+        "ci_high": 360.06475644699145
+      },
+      "D=86400|continuous|phi=0.1": {
+        "n": 5,
+        "estimate": 275.75375950992986,
+        "ci_low": 243.4629960807562,
+        "ci_high": 301.71769752659486
+      },
+      "D=86400|continuous|phi=0.25": {
+        "n": 5,
+        "estimate": 188.37479827421535,
+        "ci_low": 137.22985870961367,
+        "ci_high": 240.60688996475974
+      },
+      "D=86400|continuous|phi=0.5": {
+        "n": 5,
+        "estimate": 148.63120903731516,
+        "ci_low": 109.99387741659257,
+        "ci_high": 187.37596746039588
+      },
+      "D=86400|continuous|phi=1": {
+        "n": 5,
+        "estimate": 114.57510127457763,
+        "ci_low": 90.91123406777987,
+        "ci_high": 138.23896848137537
+      },
+      "D=86400|on_detect_sup|phi=0": {
+        "n": 5,
+        "estimate": 351.76987122484604,
+        "ci_low": 349.08645226097553,
+        "ci_high": 355.25542601192245
+      },
+      "D=86400|on_detect_sup|phi=0.1": {
+        "n": 5,
+        "estimate": 304.9441540690973,
+        "ci_low": 283.4290040509831,
+        "ci_high": 320.7132892006719
+      },
+      "D=86400|on_detect_sup|phi=0.25": {
+        "n": 5,
+        "estimate": 216.05835227085595,
+        "ci_low": 168.2026084379014,
+        "ci_high": 263.91409610381055
+      },
+      "D=86400|on_detect_sup|phi=0.5": {
+        "n": 5,
+        "estimate": 163.85589533313572,
+        "ci_low": 133.58042518855186,
+        "ci_high": 192.57249283667622
+      },
+      "D=86400|on_detect_sup|phi=1": {
+        "n": 5,
+        "estimate": 145.2154859532984,
+        "ci_low": 105.04884892797153,
+        "ci_high": 177.09184863155812
+      }
+    },
+    "criteria": {
+      "1_gap": true,
+      "2_half_recovered": false
+    },
+    "decision": "not supported"
+  },
+  "H8": {
+    "decision": "exploratory",
+    "violations_by_recurrence": {
+      "novel": {
+        "k": 157,
+        "n": 2280,
+        "share": 0.06885964912280702,
+        "ci_low": 0.05917457883069058,
+        "ci_high": 0.07999508970874375
+      },
+      "recurrent": {
+        "k": 587,
+        "n": 5700,
+        "share": 0.10298245614035088,
+        "ci_low": 0.0953576824725936,
+        "ci_high": 0.11114200152532391
+      }
+    },
+    "violations_by_family": {
+      "DDoS": {
+        "k": 230,
+        "n": 1140,
+        "share": 0.20175438596491227,
+        "ci_low": 0.1794779189348541,
+        "ci_high": 0.22603409957417664
+      },
+      "DoS GoldenEye": {
+        "k": 0,
+        "n": 1140,
+        "share": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.003358383971022249
+      },
+      "DoS Hulk": {
+        "k": 138,
+        "n": 1140,
+        "share": 0.12105263157894737,
+        "ci_low": 0.10337936000745246,
+        "ci_high": 0.14127120468637494
+      },
+      "DoS Slowhttptest": {
+        "k": 0,
+        "n": 1140,
+        "share": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.003358383971022249
+      },
+      "DoS Slowloris": {
+        "k": 0,
+        "n": 1140,
+        "share": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.003358383971022249
+      },
+      "Infiltration - Portscan": {
+        "k": 157,
+        "n": 1140,
+        "share": 0.13771929824561405,
+        "ci_low": 0.1189285411849176,
+        "ci_high": 0.15894341070987572
+      },
+      "Portscan": {
+        "k": 219,
+        "n": 1140,
+        "share": 0.19210526315789472,
+        "ci_low": 0.17028555701173126,
+        "ci_high": 0.21599302680200344
+      }
+    },
+    "recover_before_any_label": {
+      "k": 279,
+      "n": 744,
+      "share": 0.375,
+      "ci_low": 0.34093858822197526,
+      "ci_high": 0.41034559399852905
+    },
+    "e3_violations_m_a_censored": {
+      "k": 80,
+      "n": 104,
+      "share": 0.7692307692307693,
+      "ci_low": 0.6795448838800338,
+      "ci_high": 0.8397359253040306
+    }
+  },
+  "summary": {
+    "H6": "supported",
+    "H7": "not supported",
+    "H8": "exploratory"
+  }
+}

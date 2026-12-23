@@ -1,8 +1,8 @@
 <!-- results/tables/tab4_hypotheses.md -->
-Table 4. Pre-registered decisions for H1-H4.
+Table 4. Decisions for H1-H4 under the rules fixed before the analysis (tag rules-v1).
 
-| Hypothesis | Decision | Criteria (pre-registration §2) |
-|---|---|---|
+| Hypothesis | Decision | Criteria (preregistration.md §2) |
+|----------|-------------|--------------------------------------------------------------------------------------|
 | H1 | inconclusive | 1_E0_slopes: yes; 2_E0_error: yes; 3_E1_sign: no |
 | H2 | supported | 1_E0_tost: yes; 2_SEA_control: yes |
 | H3 | refuted | 1_floor_95pct: no; 2_E0_error: yes |

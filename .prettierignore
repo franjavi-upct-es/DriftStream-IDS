@@ -1,0 +1,8 @@
+# .prettierignore
+# Prettier formats Markdown only (.prettierrc.yaml): every other file,
+# YAML included, is ignored. Prettier also reads .gitignore.
+*
+!*/
+!*.md
+# Generated tables (make tables), included verbatim by the essay build
+results/

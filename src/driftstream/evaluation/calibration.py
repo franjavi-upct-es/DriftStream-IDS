@@ -41,7 +41,9 @@ def cell_key(cfg: Mapping[str, Any]) -> dict[str, Any]:
     calibration serves every cell that shares dataset, features and
     learner. An injected family and its prevalence (E3) change the stream,
     so they join the key when present; other experiments keep a
-    four-field key.
+    four-field key. The attack duration of E7 (``duration_seconds``) does
+    not: ``m_a`` is a property of the family, its prevalence and the
+    learner (preregistration_v2.md), calibrated once on the longest window.
     """
     ds = cfg["dataset"]
     key: dict[str, Any] = {
@@ -96,7 +98,10 @@ def rolling_macro_f1(
     p = np.asarray(preds, np.int8)
     ends = np.arange(window, len(y) + 1, step, dtype=np.int64)
     f1 = np.array(
-        [confusion(y[e - window : e], p[e - window : e]).macro_f1 for e in ends]
+        [
+            confusion(y[e - window : e], p[e - window : e]).macro_f1
+            for e in ends
+        ]
     )
     return ends, f1
 

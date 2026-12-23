@@ -126,7 +126,9 @@ class InMemoryProducer:
 class InMemoryConsumer:
     """Consumer of an :class:`InMemoryBroker` (global publish order)."""
 
-    def __init__(self, broker: InMemoryBroker, topics: tuple[str, ...]) -> None:
+    def __init__(
+        self, broker: InMemoryBroker, topics: tuple[str, ...]
+    ) -> None:
         self.broker = broker
         self.topics = topics
         self.cursor = dict.fromkeys(topics, 0)

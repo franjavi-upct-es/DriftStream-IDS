@@ -6,7 +6,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from driftstream.core.types import DelayedLabel, Flow, LabelRequest, Prediction
+from driftstream.core.types import (
+    DelayedLabel,
+    Flow,
+    LabelRequest,
+    Prediction,
+    QueryReason,
+)
 from driftstream.detectors.adwin import ADWINDetector
 from driftstream.detectors.ddm import DDMDetector
 from driftstream.detectors.ks_scores import KSScoreDetector
@@ -14,22 +20,29 @@ from driftstream.detectors.mmd_features import MMDFeatureDetector
 from driftstream.learners.arf import ARFLearner
 from driftstream.learners.base import UNKNOWN_CODE, FeatureEncoder
 from driftstream.learners.batch import BatchLearner, StaticLearner
-from driftstream.oracle.delay_models import ConstantDelay, LogNormalDelay
+from driftstream.learners.serialization import restore
+from driftstream.oracle.delay_models import (
+    ConstantDelay,
+    LogNormalDelay,
+    TwoTierDelay,
+)
 from driftstream.oracle.label_oracle import LabelOracle
 
 pytestmark = pytest.mark.unit
 
 
-def _req(i: int, t: float, reason: str = "random") -> LabelRequest:
-    return LabelRequest(i, t, 0.7, 1, reason)  # type: ignore[arg-type]
+def _req(i: int, t: float, reason: QueryReason = "random") -> LabelRequest:
+    return LabelRequest(i, t, 0.7, 1, reason)
 
 
 def _flow(i: int, t: float, y: int = 1) -> Flow:
     return Flow(i, t, {"a": float(i)}, y, "ATTACK" if y else "BENIGN")
 
 
-def _lab(i: int, t: float, error: bool, reason: str = "random") -> DelayedLabel:
-    return DelayedLabel(i, t, t, {"a": 0.0}, 1, 0 if error else 1, 0.5, reason)  # type: ignore[arg-type]
+def _lab(
+    i: int, t: float, error: bool, reason: QueryReason = "random"
+) -> DelayedLabel:
+    return DelayedLabel(i, t, t, {"a": 0.0}, 1, 0 if error else 1, 0.5, reason)
 
 
 # ------------------------------------------------------------------ oracle
@@ -61,8 +74,26 @@ def test_lognormal_delay_has_the_requested_mean() -> None:
     assert LogNormalDelay(0.0).sample(rng) == 0.0
 
 
+def test_two_tier_delay_splits_labels_between_lanes() -> None:
+    rng = np.random.default_rng(0)
+    delay = TwoTierDelay(7200.0, fast_seconds=300.0, fast_share=0.1)
+    draws = np.array([delay.sample(rng) for _ in range(40_000)])
+    assert set(np.unique(draws)) == {300.0, 7200.0}
+    assert (draws == 300.0).mean() == pytest.approx(0.1, abs=0.01)
+    assert delay.mean_seconds == 7200.0
+    for share, expected in ((0.0, 7200.0), (1.0, 300.0)):
+        lane = TwoTierDelay(7200.0, fast_seconds=300.0, fast_share=share)
+        assert {lane.sample(rng) for _ in range(100)} == {expected}
+    with pytest.raises(ValueError, match="fast_seconds"):
+        TwoTierDelay(100.0, fast_seconds=300.0, fast_share=0.1)
+    with pytest.raises(ValueError, match="fast_share"):
+        TwoTierDelay(7200.0, fast_seconds=300.0, fast_share=1.5)
+
+
 # ----------------------------------------------------------------- learners
-def _blobs(n: int, seed: int) -> tuple[list[dict[str, float | str]], list[int]]:
+def _blobs(
+    n: int, seed: int
+) -> tuple[list[dict[str, float | str]], list[int]]:
     rng = np.random.default_rng(seed)
     y = rng.integers(0, 2, n)
     x = rng.normal(0, 1, (n, 3)) + y[:, None] * 2.0
@@ -88,6 +119,9 @@ def test_batch_learner_fits_and_many_matches_one() -> None:
     one = np.array([model.predict_proba_one(x) for x in test_x])
     many = model.predict_proba_many(test_x)
     np.testing.assert_array_equal(one, many)  # engine fast path is exact
+    recovered = restore(model.snapshot())
+    assert isinstance(recovered, BatchLearner)
+    np.testing.assert_array_equal(many, recovered.predict_proba_many(test_x))
     acc = ((one >= 0.5).astype(int) == np.array(test_y)).mean()
     assert acc > 0.9
     assert not model.online
@@ -124,9 +158,16 @@ def test_arf_learns_online_and_spawns_fresh() -> None:
     assert np.mean(np.array(preds) == np.array(ys[1_000:])) > 0.85
     assert model.online
     assert model.spawn().predict_proba_one(xs[0]) == 0.0
-    assert isinstance(model.snapshot(), bytes)
     assert model.vocab in ({"c_0": ("tcp", "udp")}, {"c_0": ("udp", "tcp")})
     assert model.spawn().vocab is model.vocab
+    recovered = restore(model.snapshot())
+    assert isinstance(recovered, ARFLearner)
+    for features, label in zip(xs[1_000:], ys[1_000:], strict=True):
+        assert recovered.predict_proba_one(
+            features
+        ) == model.predict_proba_one(features)
+        recovered.learn_one(features, label)
+        model.learn_one(features, label)
 
 
 def test_arf_uses_string_categories() -> None:

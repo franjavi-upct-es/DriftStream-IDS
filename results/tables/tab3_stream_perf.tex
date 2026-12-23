@@ -7,18 +7,18 @@
 \toprule
 Partitions & Trigger (s) & Scorer & Flows/s & Score p50 / p95 / p99 (ms) & E2E p95 (ms) & Bottleneck \\
 \midrule
-1 & 1 & foreach\_batch & 8769 & 7124 / 9972 / 10043 & 10246 & scorer \\
-1 & 1 & map\_in\_pandas & 10213 & 5217 / 7185 / 7245 & 7535 & scorer \\
-1 & 5 & foreach\_batch & 7504 & 10630 / 11445 / 11517 & 11891 & scorer \\
-1 & 5 & map\_in\_pandas & 8215 & 7470 / 9484 / 9595 & 9879 & scorer \\
-3 & 1 & foreach\_batch & 8352 & 8105 / 10445 / 10515 & 10731 & scorer \\
-3 & 1 & map\_in\_pandas & 10259 & 3908 / 7211 / 7440 & 7467 & scorer \\
-3 & 5 & foreach\_batch & 8033 & 6808 / 10165 / 10240 & 10633 & scorer \\
-3 & 5 & map\_in\_pandas & 10240 & 4857 / 7613 / 8314 & 7848 & scorer \\
-6 & 1 & foreach\_batch & 8191 & 6466 / 10014 / 10086 & 10507 & scorer \\
-6 & 1 & map\_in\_pandas & 11758 & 3990 / 6167 / 6398 & 6309 & scorer \\
-6 & 5 & foreach\_batch & 6428 & 12970 / 13775 / 13846 & 14975 & scorer \\
-6 & 5 & map\_in\_pandas & 8922 & 5966 / 8773 / 9011 & 8935 & scorer \\
+1 & 1 & foreach\_batch & 7735 & 8402 / 10469 / 10543 & 10681 & scorer \\
+1 & 1 & map\_in\_pandas & 9526 & 5207 / 7626 / 7678 & 7904 & scorer \\
+1 & 5 & foreach\_batch & 7485 & 11413 / 12231 / 12298 & 12623 & scorer \\
+1 & 5 & map\_in\_pandas & 8032 & 7541 / 9628 / 9691 & 9964 & scorer \\
+3 & 1 & foreach\_batch & 9051 & 8393 / 9271 / 9340 & 9982 & scorer \\
+3 & 1 & map\_in\_pandas & 11552 & 4638 / 6250 / 6443 & 6812 & scorer \\
+3 & 5 & foreach\_batch & 7672 & 10390 / 11383 / 11454 & 12320 & scorer \\
+3 & 5 & map\_in\_pandas & 10241 & 5203 / 6776 / 6945 & 6939 & scorer \\
+6 & 1 & foreach\_batch & 7913 & 9669 / 10459 / 10528 & 11207 & scorer \\
+6 & 1 & map\_in\_pandas & 9996 & 4691 / 7165 / 7385 & 7363 & scorer \\
+6 & 5 & foreach\_batch & 9109 & 6258 / 9498 / 9577 & 9885 & scorer \\
+6 & 5 & map\_in\_pandas & 9664 & 7224 / 9122 / 9333 & 9888 & scorer \\
 \bottomrule
 \end{tabular}
 \end{table}

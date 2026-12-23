@@ -72,6 +72,16 @@ def test_learner_without_reference_is_reported_not_gated() -> None:
     assert out["other_learners"]["runs"][0]["learner"] == "batch"
 
 
+def test_oracle_check_reads_aggregates_without_within_columns() -> None:
+    # Aggregates written before within-class references existed.
+    rows = [("arf", True, 0.0), ("arf", False, 3.0), ("batch", False, -6.5)]
+    old = _runs(rows).drop(columns=["regret_1000_within", "has_oracle_within"])
+    out = sanity._oracle(old, tol=1.0)
+    assert out["n"] == 0
+    assert out["ok"] is None
+    assert out["other_learners"]["n_better_than_oracle"] == 1
+
+
 def test_static_check_allows_a_small_share() -> None:
     # 1 of 20 adaptive runs loses to static by more than tol: 5 %.
     rows = [("static", False, 100.0)] + [("arf", False, 50.0)] * 19
@@ -88,3 +98,37 @@ def test_static_check_ignores_losses_within_tolerance() -> None:
     out = sanity._static(_runs(rows), tol=1.0, max_share=0.0)
     assert out["n_worse_than_static"] == 0
     assert out["ok"] is True
+
+
+def test_static_check_pairs_only_on_the_same_stream() -> None:
+    rows = [
+        ("static", False, 30.0),
+        ("static", False, 100.0),
+        ("arf", False, 40.0),
+        ("arf", False, 40.0),
+        ("arf", False, 1000.0),
+    ]
+    runs = _runs(rows).assign(stream_signature=["a", "b", "a", "b", "c"])
+    result = sanity._static(runs, tol=1, max_share=0.4)
+    assert result["n"] == 2
+    assert result["share_worse_than_static"] == 0.5
+    assert [row["run_dir"] for row in result["runs"]] == ["r2"]
+    assert result["ok"] is False
+
+
+def test_budget_check_flags_excess_queries_and_unrequested_releases() -> None:
+    runs = pd.DataFrame(
+        {
+            "run_dir": ["ok", "overspent", "overreleased"],
+            "budget_respected": [True, False, True],
+            "labels_spent": [2, 4, 2],
+            "labels_released": [2, 1, 3],
+        }
+    )
+    assert sanity._budget(runs) == {
+        "n": 3,
+        "n_over_budget": 1,
+        "n_released_gt_spent": 1,
+        "runs": ["overspent", "overreleased"],
+        "ok": False,
+    }

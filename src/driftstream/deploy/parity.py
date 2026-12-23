@@ -125,7 +125,13 @@ def evaluate_stream(
         "events": ev.events_frame(),
         "predictions": pd.DataFrame(
             ev.predictions,
-            columns=["flow_id", "event_time", "score", "pred", "model_version"],
+            columns=[
+                "flow_id",
+                "event_time",
+                "score",
+                "pred",
+                "model_version",
+            ],
         ),
     }
     out = run_dir / "eval"

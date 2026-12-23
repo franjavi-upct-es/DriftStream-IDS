@@ -111,7 +111,9 @@ class BatchLearner:
         row = self.encoder.transform_one(x).reshape(1, -1)
         return float(self.model.predict_proba(row)[0, 1])
 
-    def predict_proba_many(self, xs: Sequence[Features]) -> NDArray[np.float64]:
+    def predict_proba_many(
+        self, xs: Sequence[Features]
+    ) -> NDArray[np.float64]:
         """Attack scores of many flows (the engine's frozen-model fast path).
 
         Row-wise identical to :meth:`predict_proba_one`: the model is fixed

@@ -117,6 +117,12 @@ def _row(run_dir: Path) -> dict[str, Any]:
         "prevalence": float(inj["prevalence"])
         if inj.get("family")
         else math.nan,
+        "injected_family": str(inj["family"]) if inj.get("family") else None,
+        "attack_duration": float(inj["duration_seconds"])
+        if inj.get("family") and inj.get("duration_seconds") is not None
+        else math.nan,
+        "fast_share": float(delay.get("fast_share", math.nan)),
+        "fast_delay": float(delay.get("fast_seconds", math.nan)),
         "delay_kind": str(delay.get("_target_", "")).rsplit(".", 1)[-1],
         "delay_sigma": float(delay.get("sigma", math.nan)),
         "stream_signature": stream_signature(cfg),

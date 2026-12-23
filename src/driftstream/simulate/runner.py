@@ -107,7 +107,9 @@ def _file_sha(path: Path) -> str | None:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _summary(cfg: Mapping[str, Any], built: Any, result: Any) -> dict[str, Any]:
+def _summary(
+    cfg: Mapping[str, Any], built: Any, result: Any
+) -> dict[str, Any]:
     ev = result.evaluator
     metrics = ev.metrics_frame()
     meta = built.stream.meta
@@ -125,7 +127,9 @@ def _summary(cfg: Mapping[str, Any], built: Any, result: Any) -> dict[str, Any]:
         "policy": getattr(
             built.engine.policy, "name", type(built.engine.policy).__name__
         ),
-        "selector": str(cfg["selector"].get("_target_", "")).rsplit(".", 1)[-1],
+        "selector": str(cfg["selector"].get("_target_", "")).rsplit(".", 1)[
+            -1
+        ],
         "oracle_reference": built.oracle_reference,
         "delay_seconds": 0.0
         if built.oracle_reference
@@ -265,7 +269,13 @@ def run_config(cfg: Mapping[str, Any], *, force: bool = False) -> RunOutcome:
 
         preds = pd.DataFrame(
             ev.predictions,
-            columns=["flow_id", "event_time", "score", "pred", "model_version"],
+            columns=[
+                "flow_id",
+                "event_time",
+                "score",
+                "pred",
+                "model_version",
+            ],
         )
     write_run(
         rd,

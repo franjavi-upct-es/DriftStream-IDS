@@ -2,7 +2,7 @@
 Table 2. Regret against the oracle per 1,000 flows by verification delay D and budget B (mean over arms; CI over seeds).
 
 | Dataset | D | B | Regret / 1,000 | 95 % CI | Runs |
-|---|---:|---:|---:|---|---:|
+|----------------|-----:|---:|-------------:|----------------|---:|
 | CIC-IDS2017 (E1) | 0 | 0.1% | 241.06 | [235.77, 247.43] | 80 |
 | CIC-IDS2017 (E1) | 0 | 1.0% | 166.56 | [157.68, 177.56] | 80 |
 | CIC-IDS2017 (E1) | 0 | 5.0% | 66.47 | [56.24, 77.45] | 80 |

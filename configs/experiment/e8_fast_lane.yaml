@@ -1,0 +1,28 @@
+# @package _global_
+# configs/experiment/e8_fast_lane.yaml
+# E8 (H7, preregistration_v2.md): a fast verification lane on natural
+# CIC-IDS2017 traffic. The budget B = 1 % is fixed; a share fast_share of
+# the queried labels is verified in 5 min, the rest after the regular
+# delay D (2 h or 24 h). fast_share 0 and 1 are the all-slow and all-fast
+# ends of the gap H7 measures. References: e1_refs (same stream, seeds).
+experiment: e8_fast_lane
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: arf
+    - override /selector: random
+    - override /oracle: two_tier
+    - override /hydra/launcher: joblib
+oracle:
+    budget: 0.01
+    delay:
+        fast_seconds: 300
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            oracle.delay.fast_share: 0,0.1,0.25,0.5,1
+            oracle.delay.mean_seconds: 7200,86400
+            detector: none,adwin
+            seed: range(0,5)

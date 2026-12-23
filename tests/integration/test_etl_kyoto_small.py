@@ -7,7 +7,6 @@ import json
 import shutil
 from collections.abc import Iterator
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -21,24 +20,23 @@ from driftstream.etl.spark_kyoto_etl import (
 )
 from driftstream.etl.validate import validate_dataset
 
-pytestmark = [
-    pytest.mark.integration,
-    pytest.mark.skipif(
-        shutil.which("java") is None, reason="PySpark needs a Java runtime"
-    ),
-]
-pyspark = pytest.importorskip("pyspark")
+pytestmark = pytest.mark.integration
 
 WARMUP = WarmupSpec(first_days=30)
 
 
 @pytest.fixture(scope="module")
 def spark() -> Iterator[object]:
+    pytest.importorskip("pyspark")
+    if shutil.which("java") is None:
+        pytest.skip("PySpark needs a Java runtime")
     from driftstream.etl.spark_kyoto_etl import build_spark  # noqa: PLC0415
 
     session = build_spark("local[2]", driver_memory="1g")
-    yield session
-    session.stop()
+    try:
+        yield session
+    finally:
+        session.stop()
 
 
 @pytest.fixture(scope="module")
@@ -84,7 +82,11 @@ def test_leakage_columns_absent(processed) -> None:
 
 def test_labels_and_families(processed) -> None:
     _, _, df = processed
-    assert set(df["family"]) == {"BENIGN", "KNOWN", "UNKNOWN"}
+    assert df["family"].value_counts().to_dict() == {
+        "BENIGN": 419,
+        "KNOWN": 70,
+        "UNKNOWN": 69,
+    }
     assert ((df["y"] == 1) == (df["family"] != "BENIGN")).all()
 
 
@@ -96,8 +98,12 @@ def test_start_time_is_converted_from_jst_to_utc(
     fields = first.read_text().splitlines()[0].split("\t")
     local = pd.Timestamp(f"2007-01-01 {fields[22]}", tz="Asia/Tokyo")
     expected = local.tz_convert("UTC").timestamp()
-    match = df[np.isclose(df["event_time"], expected)]
-    assert not match.empty
+    match = df.loc[
+        (df["event_time"] == expected)
+        & (df["f_destination_port_number"] == float(fields[21]))
+        & (df["c_protocol"] == fields[23])
+    ]
+    assert match["family"].tolist() == ["UNKNOWN"]
 
 
 def test_sampling_is_deterministic_and_targets_size(
@@ -119,11 +125,17 @@ def test_sampling_is_deterministic_and_targets_size(
         runs.append(load_frame(out))
     pd.testing.assert_frame_equal(runs[0], runs[1])
     assert 150 <= len(runs[0]) <= 250
+    assert runs[0]["event_time"].is_monotonic_increasing
+    assert runs[0]["flow_id"].tolist() == list(range(len(runs[0])))
     etl = json.loads((tmp_path / "run0" / "etl_report.json").read_text())
     assert etl["sampling_fraction"] < 1.0
 
 
 def test_window_filters_files(kyoto_raw_dir) -> None:
     files = discover_day_files(kyoto_raw_dir, "2007-02", "2007-02")
-    assert all(p.name.startswith("200702") for p in files)
-    assert len(files) == 4
+    assert [p.name for p in files] == [
+        "20070201.txt",
+        "20070202.txt",
+        "20070204.txt",
+        "20070205.txt",
+    ]

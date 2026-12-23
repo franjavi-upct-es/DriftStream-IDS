@@ -51,10 +51,13 @@ def test_compose_images_are_pinned_and_locked() -> None:
         image = svc.get("image") or ""
         if "build" in svc:  # driftstream-spark: its bases are locked
             continue
-        assert "@sha256:" in image, f"{name} is not pinned"
+        assert re.fullmatch(r".+@sha256:[0-9a-f]{64}", image), name
         assert image in lock, f"{name}: {image} missing from IMAGES.lock"
     dockerfile = (DOCKER / "Dockerfile.spark").read_text()
-    for base in re.findall(r"ARG \w+_IMAGE=(\S+)", dockerfile):
+    bases = re.findall(r"^ARG \w+_IMAGE=(\S+)", dockerfile, re.M)
+    assert bases, "Dockerfile.spark has no pinned base image arguments"
+    for base in bases:
+        assert re.fullmatch(r".+@sha256:[0-9a-f]{64}", base), base
         assert base in lock
 
 

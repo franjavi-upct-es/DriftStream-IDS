@@ -106,7 +106,10 @@ def inputs_from_config(
     labels_pre = rho * budget * stream.n_pre_flows
     if kind == "supervised" and labels_pre >= 1:
         ns = n_star(
-            stream.eps0, stream.eps1, round(labels_pre), _adwin_params(detector)
+            stream.eps0,
+            stream.eps1,
+            round(labels_pre),
+            _adwin_params(detector),
         )
     else:
         ns = math.inf

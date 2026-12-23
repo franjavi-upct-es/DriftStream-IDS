@@ -124,7 +124,10 @@ class MlflowChampionStore:
                 self.model_name,
                 source=f"{run.info.artifact_uri}/{folder}",
                 run_id=self.run_id,
-                tags={_TAG_VERSION: str(version), _TAG_REVISION: str(revision)},
+                tags={
+                    _TAG_VERSION: str(version),
+                    _TAG_REVISION: str(revision),
+                },
             )
             self._mv[version] = str(mv.version)
             for key, value in meta.items():
@@ -137,13 +140,18 @@ class MlflowChampionStore:
             )
         else:
             self.client.set_model_version_tag(
-                self.model_name, self._mv[version], _TAG_REVISION, str(revision)
+                self.model_name,
+                self._mv[version],
+                _TAG_REVISION,
+                str(revision),
             )
 
     def pointer(self) -> Pointer | None:
         """The champion's ``(version, revision)``, if any."""
         try:
-            mv = self.client.get_model_version_by_alias(self.model_name, _ALIAS)
+            mv = self.client.get_model_version_by_alias(
+                self.model_name, _ALIAS
+            )
         except Exception:  # no alias yet (mlflow raises MlflowException)
             return None
         return int(mv.tags[_TAG_VERSION]), int(mv.tags.get(_TAG_REVISION, 0))

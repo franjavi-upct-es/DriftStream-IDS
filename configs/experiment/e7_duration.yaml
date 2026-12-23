@@ -1,0 +1,41 @@
+# @package _global_
+# configs/experiment/e7_duration.yaml
+# E7 (H6, preregistration_v2.md): attack duration x verification delay.
+# E3's injection on real CIC features, but the attack lasts A seconds
+# (data/injection.py, duration_seconds) at a burst-like prevalence of 0.3
+# inside its window, then the traffic is benign again. H6 predicts the
+# gain over static from (A - floor)^+ / A; the grid spans floor/A from
+# well below 1 to well above it. `arf` adapts per label (`continuous`)
+# or on an ADWIN alarm (`on_detect_sup`); random selection matches the
+# floor's assumptions.
+experiment: e7_duration
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: arf
+    - override /selector: random
+    - override /hydra/launcher: joblib
+# Errors are counted every 100 flows (about 1 min): a 10-min attack
+# window holds ~1,100 flows. Runs and refs must sample alike.
+evaluation:
+    window: 1000
+    sample_every: 100
+injection:
+    family: DoS Hulk
+    prevalence: 0.3
+    # Thursday 12:00 UTC, when the lab's daily traffic starts: the
+    # 8 h window covers the working day (benign flows only arrive
+    # 12:00-20:00 UTC; at E3's 1/3, t0 falls at night)
+    t0_fraction: 0.432
+    duration_seconds: 7200
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16 # 20-core laptop; headroom for OS and Docker
+    sweeper:
+        params:
+            injection.family: DoS Hulk,Portscan
+            injection.duration_seconds: 600,1800,7200,28800
+            oracle.delay.mean_seconds: 0,300,1800,7200,28800
+            oracle.budget: 0.05,0.2
+            detector: none,adwin
+            seed: range(0,5)

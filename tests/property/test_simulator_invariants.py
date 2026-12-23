@@ -1,7 +1,7 @@
 # tests/property/test_simulator_invariants.py
 """Simulator invariants under random inputs (ROADMAP T3.11).
 
-* Budget: after every prefix of ``n`` flows a selector has spent at most
+* Budget: across every interval of ``n`` flows a selector spends at most
   ``B n + C`` labels, whatever the scores, bursts and rho.
 * Causality: a label is never released before ``event_time + delay`` and
   is released once the clock passes that time.
@@ -44,14 +44,14 @@ scores = st.lists(
 @settings(max_examples=60, deadline=None)
 @given(
     scores=scores,
-    budget=st.floats(0.0, 0.5),
-    capacity=st.floats(1.0, 100.0),
+    budget=st.floats(0.0, 1.0),
+    capacity=st.floats(0.0, 100.0),
     rho=st.floats(0.0, 1.0),
     kind=st.sampled_from(["random", "uncertainty", "hybrid"]),
     burst=st.floats(1.0, 10.0),
     seed=st.integers(0, 2**16),
 )
-def test_budget_prefix_invariant(
+def test_budget_holds_for_every_interval(
     scores: list[float],
     budget: float,
     capacity: float,
@@ -68,9 +68,22 @@ def test_budget_prefix_invariant(
     else:
         sel = HybridSelector(budget, capacity, rng, rho=rho)
     sel.set_burst(burst, until=len(scores) / 2)
-    for n, s in enumerate(scores, start=1):
-        sel.decide(Prediction(n, float(n), s, int(s >= 0.5), 1), float(n))
-        assert sel.labels_spent <= budget * n + capacity + 1e-9
+    requested = 0
+    lowest_excess = 0.0
+    for n, score in enumerate(scores, start=1):
+        prediction = Prediction(n, float(n), score, int(score >= 0.5), 1)
+        request = sel.decide(prediction, prediction.event_time)
+        if request is not None:
+            requested += 1
+            assert request.flow_id == n
+            assert request.score == score
+            assert request.pred == prediction.pred
+        assert sel.labels_spent == requested
+        excess = requested - budget * n
+        # Subtract the smallest preceding prefix excess to test the
+        # tightest interval ending at this flow.
+        assert excess - lowest_excess <= capacity + 1e-9
+        lowest_excess = min(lowest_excess, excess)
 
 
 @settings(max_examples=60, deadline=None)
@@ -90,24 +103,39 @@ def test_delay_causality(
 ) -> None:
     delay = LogNormalDelay(mean) if lognormal else ConstantDelay(mean)
     oracle = LabelOracle(delay, np.random.default_rng(seed))
+    reference_rng = np.random.default_rng(seed)
+    expected: list[DelayedLabel] = []
     for i, t in enumerate(times):
+        features = {"index": float(i)}
         oracle.request(
-            LabelRequest(i, t, 0.5, 1, "random"), Flow(i, t, {}, 1, "F")
+            LabelRequest(i, t, 0.5, 1, "random"),
+            Flow(i, t, features, i % 2, "F"),
         )
+        expected.append(
+            DelayedLabel(
+                i,
+                t,
+                t + delay.sample(reference_rng),
+                features,
+                i % 2,
+                1,
+                0.5,
+                "random",
+            )
+        )
+    expected.sort(key=lambda label: label.release_time)
+    assert oracle.requested == oracle.pending == len(times)
     released: list[DelayedLabel] = []
-    for now in clocks:
-        batch = oracle.release_until(now)
-        assert all(lab.release_time <= now for lab in batch)
-        nxt = oracle.next_release_time()
-        assert nxt is None or nxt > now
-        released.extend(batch)
+    for now in sorted([*clocks, expected[-1].release_time]):
+        released.extend(oracle.release_until(now))
+        due = [label for label in expected if label.release_time <= now]
+        assert released == due
+        assert oracle.released == len(due)
+        assert oracle.pending == len(expected) - len(due)
+        next_time = expected[len(due)].release_time if oracle.pending else None
+        assert oracle.next_release_time() == next_time
+    assert released == expected
     assert all(lab.release_time >= lab.event_time for lab in released)
-    if not lognormal:
-        assert all(
-            lab.release_time == lab.event_time + mean for lab in released
-        )
-    rel = [lab.release_time for lab in released]
-    assert rel == sorted(rel)
 
 
 class _Const:
@@ -131,7 +159,7 @@ class _Spy:
 
     def __init__(self) -> None:
         self.times: list[float] = []
-        self.flow_time = -np.inf
+        self.labels: list[int] = []
 
     def on_tick(self, now: float, ctx: PolicyContext) -> list[Action]:
         self.times.append(now)
@@ -143,6 +171,8 @@ class _Spy:
 
     def on_label(self, lab: DelayedLabel, ctx: PolicyContext) -> list[Action]:
         self.times.append(lab.release_time)
+        self.labels.append(lab.flow_id)
+        assert ctx.now == lab.release_time
         return []
 
 
@@ -167,6 +197,12 @@ def test_engine_event_ordering(
         evaluator=PrequentialEvaluator(window=10, sample_every=10),
         tick_seconds=tick,
     )
-    eng.run(Flow(i, t, {}, i % 2, "F") for i, t in enumerate(times))
+    result = eng.run(Flow(i, t, {}, i % 2, "F") for i, t in enumerate(times))
+    # Even at zero delay, the final flow's own label has no later arrival
+    # to advance the engine after its prediction.
+    due = [i for i, t in enumerate(times[:-1]) if t + delay <= times[-1]]
+    assert result.n_flows == result.labels_spent == len(times)
+    assert result.labels_released == len(spy.labels) == len(due)
+    assert spy.labels == due
     assert spy.times == sorted(spy.times)
     assert all(t <= times[-1] for t in spy.times)

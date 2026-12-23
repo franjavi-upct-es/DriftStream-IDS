@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from matplotlib import image
 
 from driftstream.data.splits import WarmupSpec
 from driftstream.etl.cicids2017 import run_cic_etl
@@ -15,6 +16,15 @@ from driftstream.etl.cicids2017 import run_cic_etl
 pytestmark = pytest.mark.integration
 
 NOTEBOOKS = Path(__file__).resolve().parents[2] / "notebooks"
+
+
+def _assert_figures(folder: Path, expected: set[str]) -> None:
+    figures = list(folder.iterdir())
+    assert {path.name for path in figures} == expected
+    for path in figures:
+        pixels = image.imread(path)
+        assert min(pixels.shape[:2]) > 1, path.name
+        assert pixels[..., :3].min() < pixels[..., :3].max(), path.name
 
 
 def test_cic_notebook(
@@ -26,13 +36,17 @@ def test_cic_notebook(
     )
     monkeypatch.setenv("DRIFTSTREAM_CIC_DIR", str(data))
     monkeypatch.setenv("DRIFTSTREAM_EDA_OUT", str(tmp_path / "fig"))
-    runpy.run_path(str(NOTEBOOKS / "01_eda_cicids2017.py"), run_name="__main__")
-    produced = {p.name for p in (tmp_path / "fig").iterdir()}
-    assert produced == {
-        "cic_rate_share.png",
-        "cic_family_timeline.png",
-        "cic_feature_shift.png",
-    }
+    runpy.run_path(
+        str(NOTEBOOKS / "01_eda_cicids2017.py"), run_name="__main__"
+    )
+    _assert_figures(
+        tmp_path / "fig",
+        {
+            "cic_rate_share.png",
+            "cic_family_timeline.png",
+            "cic_feature_shift.png",
+        },
+    )
 
 
 @pytest.mark.skipif(shutil.which("java") is None, reason="PySpark needs Java")
@@ -54,9 +68,11 @@ def test_kyoto_notebook(
     monkeypatch.setenv("DRIFTSTREAM_KYOTO_DIR", str(data))
     monkeypatch.setenv("DRIFTSTREAM_EDA_OUT", str(tmp_path / "fig"))
     runpy.run_path(str(NOTEBOOKS / "02_eda_kyoto2006.py"), run_name="__main__")
-    produced = {p.name for p in (tmp_path / "fig").iterdir()}
-    assert produced == {
-        "kyoto_rate_share.png",
-        "kyoto_family_mix.png",
-        "kyoto_feature_shift.png",
-    }
+    _assert_figures(
+        tmp_path / "fig",
+        {
+            "kyoto_rate_share.png",
+            "kyoto_family_mix.png",
+            "kyoto_feature_shift.png",
+        },
+    )

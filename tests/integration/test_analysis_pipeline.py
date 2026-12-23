@@ -76,9 +76,15 @@ def _check_within_class(runs_parquet: Path) -> int:
     regret against the arf oracle and gain a within-class one."""
     e1 = pd.read_parquet(runs_parquet)
     refs = e1[e1["oracle_reference"]]
-    assert set(refs["learner"]) == {"arf", "batch"}
-    assert (refs.loc[refs["learner"] == "arf", "regret_1000"] == 0).all()
+    assert refs.groupby("learner")["seed"].agg(set).to_dict() == {
+        "arf": {0, 1},
+        "batch": {0, 1},
+    }
+    assert refs["has_oracle_within"].all()
+    assert refs["regret_1000_within"].eq(0).all()
+    assert refs.loc[refs["learner"] == "arf", "regret_1000"].eq(0).all()
     main = e1[~e1["oracle_reference"] & (e1["learner"] == "batch")]
+    assert not main.empty
     assert main["has_oracle"].all() and main["has_oracle_within"].all()
     assert np.isfinite(main["regret_1000_within"]).all()
     assert not np.allclose(main["regret_1000_within"], main["regret_1000"])
@@ -94,6 +100,11 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
             "calibrate",
             "experiment=e0_theory",
             *SMALL,
+            "oracle.delay.mean_seconds=0",
+            "oracle.budget=0.05",
+            "detector=adwin",
+            "selector.rho=1.0",
+            "seed=0",
             "--seeds",
             "100",
             "--out",
@@ -101,11 +112,25 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
         ]
     )
     _ok(
-        ["run", "experiment=e0_refs", *SMALL, "learner=oracle", "seed=0,1", out]
+        [
+            "run",
+            "experiment=e0_refs",
+            *SMALL,
+            "learner=oracle",
+            "seed=0,1",
+            out,
+            "-j",
+            "2",
+        ]
     )
-    # batch_oracle refits every m_min labels: few boosting rounds keep the
-    # test fast (the learner node is not part of the stream signature).
-    bo = ["learner=batch_oracle", "learner.max_iter=20", "seed=0,1"]
+    # Keep the frequent reference refits small while exercising the same
+    # pairing and retraining paths as the experiment.
+    bo = [
+        "learner=batch_oracle",
+        "learner.max_iter=20",
+        "learner.buffer_size=2000",
+        "seed=0,1",
+    ]
     _ok(["run", "experiment=e0_refs", *SMALL, *bo, out, "-j", "2"])
     _ok(
         [
@@ -194,7 +219,9 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
     assert len(dep) == 16
     assert dep["m_a_known"].all()
     assert (
-        not onsets.loc[~onsets["label_dependent"], "learner"].ne("static").any()
+        not onsets.loc[~onsets["label_dependent"], "learner"]
+        .ne("static")
+        .any()
     )
     assert (agg / "stream" / "e5_parity.parquet").is_file()
     n_batch = _check_within_class(agg / "E1" / "runs.parquet")
@@ -220,9 +247,17 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
         ["analyze", "figures", *a, "--out-dir", str(tmp_path / "fig")],
         config=False,
     )
-    for name in ("fig1", "fig2", "fig3", "fig4", "fig5"):
-        assert (tmp_path / "fig").glob(f"{name}_*.pdf"), figs
-        assert f"{name}: skipped" not in figs, figs
+    expected_figures = {
+        "fig1_theory_vs_empirical",
+        "fig2_regret_heatmap",
+        "fig3_cic_timeline",
+        "fig4_policies_burst",
+        "fig5_stream_parity",
+    }
+    generated = {p.stem: p for p in (tmp_path / "fig").glob("*.pdf")}
+    assert generated.keys() == expected_figures, figs
+    for path in generated.values():
+        assert path.read_bytes().startswith(b"%PDF-"), path.name
     tabs = _ok(
         ["analyze", "tables", *a, "--out-dir", str(tmp_path / "tab")],
         config=False,
@@ -230,4 +265,6 @@ def test_analysis_pipeline(tmp_path: Path) -> None:
     for name in ("tab2_regret_DxB", "tab3_stream_perf", "tab4_hypotheses"):
         assert (tmp_path / "tab" / f"{name}.md").is_file(), tabs
         assert (tmp_path / "tab" / f"{name}.tex").is_file(), tabs
-    assert "\\toprule" in (tmp_path / "tab" / "tab2_regret_DxB.tex").read_text()
+    assert (
+        "\\toprule" in (tmp_path / "tab" / "tab2_regret_DxB.tex").read_text()
+    )

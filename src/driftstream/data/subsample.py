@@ -49,7 +49,9 @@ def uniform_hash(keys: ArrayLike, seed: int) -> NDArray[np.float64]:
     return out
 
 
-def keep_mask(keys: ArrayLike, fraction: float, seed: int) -> NDArray[np.bool_]:
+def keep_mask(
+    keys: ArrayLike, fraction: float, seed: int
+) -> NDArray[np.bool_]:
     """Return which keys to keep for a sampling ``fraction``.
 
     Args:

@@ -1,0 +1,22 @@
+# @package _global_
+# configs/experiment/e1_dense.yaml
+# E1-dense (exploratory, not pre-registered): regret of `arf` (continuous,
+# random selection) on a fine grid of delays, to locate the knee that the
+# useful-window account places near the active duration of the CIC
+# attacks (10-20 min for DoS and DDoS). References: e1_refs.
+experiment: e1_dense
+defaults:
+    - override /dataset: cicids2017
+    - override /learner: arf
+    - override /selector: random
+    - override /detector: none
+    - override /hydra/launcher: joblib
+hydra:
+    mode: MULTIRUN
+    launcher:
+        n_jobs: 16
+    sweeper:
+        params:
+            oracle.delay.mean_seconds: 0,60,120,300,600,900,1200,1800,3600,7200
+            oracle.budget: 0.01,0.05
+            seed: range(0,5)

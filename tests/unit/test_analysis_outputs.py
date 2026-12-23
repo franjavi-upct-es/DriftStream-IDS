@@ -12,7 +12,7 @@ import yaml
 
 from driftstream.analysis import figures, tables
 from driftstream.analysis.aggregate import load_runs, stream_signature
-from driftstream.analysis.outcomes import change_points
+from driftstream.analysis.outcomes import change_points, window_counts
 from driftstream.deploy.parity import ACCEPT_MEAN_ABS_DF1
 from driftstream.evaluation.calibration import cell_key
 
@@ -66,9 +66,43 @@ def test_cell_key_separates_injection_prevalence() -> None:
     )
     assert a != b
     assert "injection" not in cell_key(base)
+    short = base | {
+        "injection": {
+            "family": "DoS Hulk",
+            "prevalence": 0.2,
+            "duration_seconds": 600,
+        }
+    }
+    assert cell_key(short) == b
+    assert stream_signature(short | {"seed": 0}) != stream_signature(
+        base
+        | {
+            "seed": 0,
+            "injection": {
+                "family": "DoS Hulk",
+                "prevalence": 0.2,
+                "duration_seconds": 7200,
+            },
+        }
+    )
 
 
-def test_stream_signature_ignores_delay_and_learner() -> None:
+def test_window_counts_uses_cumulative_values_at_inclusive_boundaries() -> (
+    None
+):
+    metrics = pd.DataFrame(
+        {
+            "t": [1.0, 2.0, 3.0, 4.0],
+            "n": [5, 10, 15, 20],
+            "cum_errors": [2, 3, 5, 10],
+            "cum_attacks": [2, 2, 5, 10],
+        }
+    )
+    assert window_counts(metrics, 2.0, 3.0) == (3.0, 10.0, 3.0)
+    assert window_counts(metrics, 0.0, 1.0) == (2.0, 5.0, 2.0)
+
+
+def test_stream_signature_tracks_the_stream_inputs() -> None:
     cfg = {
         "dataset": {"name": "synth_gaussian", "n_samples": 10},
         "features": {"profile": "default"},
@@ -76,9 +110,25 @@ def test_stream_signature_ignores_delay_and_learner() -> None:
         "oracle": {"budget": 0.01},
         "learner": {"_target_": "a"},
     }
-    other = {**cfg, "oracle": {"budget": 1.0}, "learner": {"_target_": "b"}}
+    other = {
+        **cfg,
+        "oracle": {"budget": 1.0, "delay": {"mean_seconds": 200}},
+        "learner": {"_target_": "b"},
+        "detector": {"kind": "unsupervised"},
+        "policy": {"_target_": "c"},
+    }
     assert stream_signature(cfg) == stream_signature(other)
-    assert stream_signature(cfg) != stream_signature({**cfg, "seed": 4})
+    for changed in (
+        {"seed": 4},
+        {"dataset": {"name": "synth_gaussian", "n_samples": 11}},
+        {"features": {"profile": "strict"}},
+        {"slice": {"hours": 1}},
+        {"injection": {"family": "DoS Hulk", "duration_seconds": 600}},
+    ):
+        assert stream_signature(cfg) != stream_signature(cfg | changed), (
+            changed
+        )
+    assert stream_signature(cfg) == stream_signature(cfg | {"injection": {}})
 
 
 def test_change_points_finds_degradation_only() -> None:

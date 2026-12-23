@@ -22,6 +22,8 @@ class EventKind(IntEnum):
     FLOW_ARRIVAL = 2
 
 
-def event_key(time: float, kind: EventKind, seq: int) -> tuple[float, int, int]:
+def event_key(
+    time: float, kind: EventKind, seq: int
+) -> tuple[float, int, int]:
     """Total order of events: time, then priority, then sequence number."""
     return (time, int(kind), seq)

@@ -1,0 +1,12 @@
+# configs/oracle/two_tier.yaml
+# Fast verification lane (E8, H7): a share fast_share of the queried labels
+# is verified after fast_seconds, the rest after mean_seconds (the regular
+# pipeline, D). The budget is unchanged; the lanes split the same labels.
+_target_: driftstream.oracle.label_oracle.LabelOracle
+delay:
+    _target_: driftstream.oracle.delay_models.TwoTierDelay
+    mean_seconds: 7200
+    fast_seconds: 300
+    fast_share: 0.1
+budget: 0.01
+bucket_capacity: 50

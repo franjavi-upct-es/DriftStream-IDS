@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
@@ -13,7 +14,6 @@ from driftstream.cli import app
 
 pytestmark = pytest.mark.integration
 
-CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 SMALL = [
     "dataset.n_samples=40000",
     "dataset.n_warm=5000",
@@ -23,31 +23,61 @@ SMALL = [
 ]
 
 
-def _ok(args: list[str]) -> str:
-    result = CliRunner().invoke(app, [*args, "--config-dir", str(CONFIGS)])
+def _ok(config_dir: Path, args: list[str]) -> str:
+    result = CliRunner().invoke(app, [*args, "--config-dir", str(config_dir)])
     assert result.exit_code == 0, result.output
     return result.output
 
 
-def test_e0_pipeline(tmp_path: Path) -> None:
+def test_e0_pipeline(config_dir: Path, tmp_path: Path) -> None:
     runs, cal = tmp_path / "runs", tmp_path / "cal.json"
     out = f"output_root={runs}"
     _ok(
+        config_dir,
         [
             "calibrate",
             "experiment=e0_theory",
             *SMALL,
+            "oracle.delay.mean_seconds=0",
+            "oracle.budget=0.05",
+            "detector=adwin",
+            "selector.rho=1.0",
+            "seed=0",
             "--seeds",
             "100",
             "--out",
             str(cal),
-        ]
+        ],
     )
-    rec = json.loads(cal.read_text())["cells"][0]["records"][0]
+    calibration = json.loads(cal.read_text())
+    assert calibration["seeds"] == [100]
+    (cell,) = calibration["cells"]
+    (rec,) = cell["records"]
     assert 0.0 < rec["eps0"] < rec["eps1"]
     assert rec["m_a"] is not None
-    _ok(["run", "experiment=e0_refs", *SMALL, "seed=0,1", out, "-j", "1"])
+    for learner in (
+        ["learner=oracle"],
+        [
+            "learner=batch_oracle",
+            "learner.max_iter=20",
+            "learner.buffer_size=2000",
+        ],
+    ):
+        _ok(
+            config_dir,
+            [
+                "run",
+                "experiment=e0_refs",
+                *SMALL,
+                *learner,
+                "seed=0,1",
+                out,
+                "-j",
+                "1",
+            ],
+        )
     _ok(
+        config_dir,
         [
             "run",
             "experiment=e0_theory",
@@ -59,9 +89,10 @@ def test_e0_pipeline(tmp_path: Path) -> None:
             out,
             "-j",
             "1",
-        ]
+        ],
     )
     _ok(
+        config_dir,
         [
             "run",
             "experiment=e0_controls",
@@ -75,7 +106,7 @@ def test_e0_pipeline(tmp_path: Path) -> None:
             out,
             "-j",
             "1",
-        ]
+        ],
     )
     agg = tmp_path / "agg"
     result = CliRunner().invoke(
@@ -98,4 +129,9 @@ def test_e0_pipeline(tmp_path: Path) -> None:
     assert report["H1"]["n_detected"] >= 1
     assert report["H3"]["fraction_above_floor"] >= 0.75
     assert "control" in report["H2"]
-    assert (agg / "e0_runs.parquet").is_file()
+    frame = pd.read_parquet(agg / "e0_runs.parquet")
+    assert len(frame) == report["n_main_runs"]
+    assert frame["run_dir"].is_unique
+    assert frame.groupby(["seed", "delay", "detector"]).size().eq(1).all()
+    assert set(frame["seed"]) == {0, 1}
+    assert set(frame["delay"]) == {0.0, 500.0}
